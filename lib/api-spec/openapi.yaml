@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: sentinel
+    description: Security Sentinel operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,261 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /sentinel/session:
+    get:
+      operationId: getSentinelSession
+      tags: [sentinel]
+      responses:
+        "200":
+          description: Current app identity and role
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelSession" }
+  /sentinel/users:
+    get:
+      operationId: listSentinelUsers
+      tags: [sentinel]
+      responses:
+        "200":
+          description: App members and roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelAppUser" }
+    patch:
+      operationId: updateSentinelUser
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: userId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelAppUserUpdate" }
+      responses:
+        "200":
+          description: App member updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelAppUser" }
+  /sentinel/overview:
+    get:
+      operationId: getSentinelOverview
+      tags: [sentinel]
+      summary: Get tenant security overview
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Security overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelOverview" }
+  /sentinel/tenants:
+    get:
+      operationId: listSentinelTenants
+      tags: [sentinel]
+      responses:
+        "200":
+          description: Available tenants
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelTenant" }
+    post:
+      operationId: createSentinelTenant
+      tags: [sentinel]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelTenantInput" }
+      responses:
+        "201":
+          description: Tenant created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelTenant" }
+  /sentinel/tenants/{id}:
+    patch:
+      operationId: updateSentinelTenant
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelTenantInput" }
+      responses:
+        "200":
+          description: Tenant updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelTenant" }
+  /sentinel/tenants/{id}/test-connection:
+    post:
+      operationId: testSentinelTenantConnection
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Connection test results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionTestResult" }
+  /sentinel/reports:
+    get:
+      operationId: listSentinelReports
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Configured reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelReport" }
+    post:
+      operationId: createSentinelReport
+      tags: [sentinel]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelReportInput" }
+      responses:
+        "201":
+          description: Report created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelReport" }
+  /sentinel/reports/{id}/preview:
+    post:
+      operationId: previewSentinelReport
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: WSDL and report preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportPreview" }
+  /sentinel/alerts:
+    get:
+      operationId: listSentinelAlerts
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tenant alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelAlert" }
+  /sentinel/alerts/{id}:
+    patch:
+      operationId: updateSentinelAlert
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelAlertUpdate" }
+      responses:
+        "200":
+          description: Alert updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelAlert" }
+  /sentinel/events:
+    get:
+      operationId: listSentinelEvents
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tenant audit events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelEvent" }
+  /sentinel/recommendations:
+    get:
+      operationId: listSentinelRecommendations
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Security recommendations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelRecommendation" }
+  /sentinel/recommendations/{id}:
+    patch:
+      operationId: updateSentinelRecommendation
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelRecommendationUpdate" }
+      responses:
+        "200":
+          description: Recommendation updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelRecommendation" }
 components:
   schemas:
     HealthStatus:
@@ -33,4 +290,155 @@ components:
           type: string
       required:
         - status
+    SentinelTenant:
+      type: object
+      required: [id, name, tenantId, demo, connectionConfigured]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        tenantId: { type: string }
+        host: { type: ["string", "null"] }
+        restBaseUrl: { type: ["string", "null"] }
+        demo: { type: boolean }
+        connectionConfigured: { type: boolean }
+    SentinelTenantInput:
+      type: object
+      required: [name, tenantId]
+      properties:
+        name: { type: string, minLength: 1 }
+        tenantId: { type: string, minLength: 1 }
+        host: { type: string }
+        restBaseUrl: { type: string }
+        tokenEndpoint: { type: string }
+        authorizationEndpoint: { type: string }
+        clientId: { type: string }
+        clientSecret: { type: string }
+        refreshToken: { type: string }
+        isuUsername: { type: string }
+        isuPassword: { type: string }
+    ConnectionTestResult:
+      type: object
+      required: [oauth, rest, soap]
+      properties:
+        oauth: { type: string }
+        rest: { type: string }
+        soap: { type: string }
+    SentinelReport:
+      type: object
+      required: [id, tenantId, name, endpointUrl, wsdlUrl, format, category, schedule, lastRunStatus, rowCount]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        name: { type: string }
+        endpointUrl: { type: string }
+        wsdlUrl: { type: string }
+        format: { type: string }
+        category: { type: string }
+        schedule: { type: string }
+        lastRunStatus: { type: string }
+        rowCount: { type: integer }
+    SentinelReportInput:
+      type: object
+      required: [tenantId, name, endpointUrl, wsdlUrl, format, category, schedule]
+      properties:
+        tenantId: { type: string }
+        name: { type: string, minLength: 1 }
+        endpointUrl: { type: string, format: uri }
+        wsdlUrl: { type: string, format: uri }
+        format: { type: string, enum: [JSON, XML, SOAP] }
+        category: { type: string }
+        schedule: { type: string }
+        parameters: { type: object, additionalProperties: true }
+        fieldMapping: { type: object, additionalProperties: true }
+    ReportPreview:
+      type: object
+      required: [operations, fields, rows]
+      properties:
+        operations: { type: array, items: { type: string } }
+        fields: { type: array, items: { type: string } }
+        rows: { type: array, items: { type: object, additionalProperties: true } }
+    SentinelAlert:
+      type: object
+      required: [id, tenantId, severity, rule, user, firstSeen, lastSeen, count, status, evidence]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        severity: { type: string }
+        rule: { type: string }
+        user: { type: string }
+        firstSeen: { type: string }
+        lastSeen: { type: string }
+        count: { type: integer }
+        status: { type: string }
+        assignee: { type: ["string", "null"] }
+        notes: { type: string }
+        evidence: { type: array, items: { type: string } }
+    SentinelAlertUpdate:
+      type: object
+      properties:
+        status: { type: string }
+        assignee: { type: string }
+        notes: { type: string }
+    SentinelEvent:
+      type: object
+      required: [id, tenantId, timestamp, user, type, source, ip, severity, action, rawPayload]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        timestamp: { type: string }
+        user: { type: string }
+        type: { type: string }
+        source: { type: string }
+        ip: { type: string }
+        severity: { type: string }
+        action: { type: string }
+        rawPayload: { type: object, additionalProperties: true }
+    SentinelRecommendation:
+      type: object
+      required: [id, tenantId, title, why, evidence, remediation, effort, impact, status]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        title: { type: string }
+        why: { type: string }
+        evidence: { type: string }
+        remediation: { type: array, items: { type: string } }
+        effort: { type: string }
+        impact: { type: string }
+        status: { type: string }
+    SentinelRecommendationUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [Accepted, Planned, Done, Dismissed] }
+    SentinelOverview:
+      type: object
+      required: [postureScore, postureTrend, openAlerts, alertsBySeverity, recentEvents, recommendations, dataSourceHealth]
+      properties:
+        postureScore: { type: integer }
+        postureTrend: { type: integer }
+        openAlerts: { type: integer }
+        alertsBySeverity: { type: object, additionalProperties: { type: integer } }
+        recentEvents: { type: array, items: { $ref: "#/components/schemas/SentinelEvent" } }
+        recommendations: { type: array, items: { $ref: "#/components/schemas/SentinelRecommendation" } }
+        dataSourceHealth: { type: string }
+    SentinelSession:
+      type: object
+      required: [userId, role]
+      properties:
+        userId: { type: string }
+        role: { type: string, enum: [Admin, Analyst, Viewer] }
+    SentinelAppUser:
+      type: object
+      required: [userId, role, tenantIds]
+      properties:
+        userId: { type: string }
+        role: { type: string, enum: [Admin, Analyst, Viewer] }
+        tenantIds: { type: array, items: { type: string } }
+    SentinelAppUserUpdate:
+      type: object
+      required: [role, tenantIds]
+      properties:
+        role: { type: string, enum: [Admin, Analyst, Viewer] }
+        tenantIds: { type: array, items: { type: string } }
 

@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Security Sentinel"
+description = "A security monitoring hub for Workday tenants. Configure tenant connections and custom RaaS reports in-app, review audit activity and risk alerts, and explore recommendations using a clearly labeled Demo Tenant."
+version = "1.0.0"
+id = "artifacts/security-sentinel"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19876
+
+[services.development]
+run = "pnpm --filter @workspace/security-sentinel run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/security-sentinel", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/security-sentinel/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19876"
+BASE_PATH = "/"

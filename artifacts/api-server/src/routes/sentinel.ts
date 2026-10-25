@@ -1,0 +1,883 @@
+import { randomUUID, createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import type { IncomingHttpHeaders } from "node:http";
+import { isIP } from "node:net";
+import https from "node:https";
+import { and, eq } from "drizzle-orm";
+import { getAuth } from "@clerk/express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { db, sentinelRecordsTable } from "@workspace/db";
+import {
+  CreateSentinelReportBody,
+  CreateSentinelReportResponse,
+  CreateSentinelTenantBody,
+  CreateSentinelTenantResponse,
+  GetSentinelSessionResponse,
+  ListSentinelUsersResponse,
+  UpdateSentinelUserBody,
+  UpdateSentinelUserQueryParams,
+  UpdateSentinelUserResponse,
+  ListSentinelAlertsResponse,
+  ListSentinelEventsResponse,
+  ListSentinelRecommendationsResponse,
+  ListSentinelReportsResponse,
+  ListSentinelTenantsResponse,
+  GetSentinelOverviewResponse,
+  TestSentinelTenantConnectionResponse,
+  UpdateSentinelAlertBody,
+  UpdateSentinelAlertResponse,
+  UpdateSentinelRecommendationBody,
+  UpdateSentinelRecommendationResponse,
+  UpdateSentinelTenantBody,
+  UpdateSentinelTenantResponse,
+  PreviewSentinelReportResponse,
+} from "@workspace/api-zod";
+
+type Json = Record<string, unknown>;
+type SentinelRole = "Admin" | "Analyst" | "Viewer";
+type SafeRequestOptions = {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+const router: IRouter = Router();
+const tokenCache = new Map<string, { value: string; expiresAt: number }>();
+const requestWindows = new Map<string, { startedAt: number; count: number }>();
+const demoTenantId = "demo";
+const severityNames = ["Critical", "High", "Medium", "Low", "Info"] as const;
+
+function nowMinus(hours: number): string {
+  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+}
+
+async function saveRecord(kind: string, id: string, tenantId: string | null, data: Json): Promise<void> {
+  await db
+    .insert(sentinelRecordsTable)
+    .values({ id, kind, tenantId, data })
+    .onConflictDoUpdate({
+      target: sentinelRecordsTable.id,
+      set: { kind, tenantId, data, updatedAt: new Date() },
+    });
+}
+
+async function readRecords(kind: string, tenantId?: string): Promise<Json[]> {
+  const conditions = tenantId
+    ? and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.tenantId, tenantId))
+    : eq(sentinelRecordsTable.kind, kind);
+  const rows = await db.select({ data: sentinelRecordsTable.data }).from(sentinelRecordsTable).where(conditions);
+  return rows.map((row) => row.data);
+}
+
+async function readRecord(kind: string, id: string): Promise<Json | undefined> {
+  const [row] = await db
+    .select({ data: sentinelRecordsTable.data })
+    .from(sentinelRecordsTable)
+    .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)))
+    .limit(1);
+  return row?.data;
+}
+
+function stringValue(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function isHttpsUrl(value: string | undefined): boolean {
+  if (!value) return true;
+  try {
+    return new URL(value).protocol === "https:" && !new URL(value).username && !new URL(value).password;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureDemoData(): Promise<void> {
+  const existing = await readRecord("tenant", "tenant-demo");
+  if (existing) return;
+  const tenant: Json = {
+    id: demoTenantId,
+    name: "Demo Tenant",
+    tenantId: "demo",
+    host: "demo.workday.example",
+    restBaseUrl: null,
+    demo: true,
+    connectionConfigured: false,
+    connectionCipher: null,
+  };
+  await saveRecord("tenant", "tenant-demo", demoTenantId, tenant);
+
+  const eventRows: Json[] = [
+    { id: "evt-001", tenantId: demoTenantId, timestamp: nowMinus(0.4), user: "jules.morgan@northstar-demo.example", type: "Failed sign-on", source: "Workday Privacy API", ip: "203.0.113.42", severity: "High", action: "Four failed sign-ons followed by a successful login", rawPayload: { task: "Signon", session: "demo-session-492", userAgent: "Chrome on macOS", result: "Success after 4 failures" } },
+    { id: "evt-002", tenantId: demoTenantId, timestamp: nowMinus(1.1), user: "s.chen@northstar-demo.example", type: "Privileged sign-on", source: "Sign-on History RaaS", ip: "198.51.100.18", severity: "Medium", action: "Privileged account signed in outside business hours", rawPayload: { securityGroup: "Tenant Security Administrator", localTime: "02:14", country: "US" } },
+    { id: "evt-003", tenantId: demoTenantId, timestamp: nowMinus(2.6), user: "a.patel@northstar-demo.example", type: "Security group change", source: "Group Membership Audit RaaS", ip: "198.51.100.22", severity: "Critical", action: "User added to Tenant Security Administrator", rawPayload: { securityGroup: "Tenant Security Administrator", operation: "Add", initiatedBy: "m.roberts@northstar-demo.example" } },
+    { id: "evt-004", tenantId: demoTenantId, timestamp: nowMinus(5), user: "m.roberts@northstar-demo.example", type: "Policy change", source: "Policy Changes RaaS", ip: "198.51.100.18", severity: "High", action: "MFA requirement changed for integration administrators", rawPayload: { policy: "Integration Administrator MFA", previousValue: "Required", newValue: "Exempt", activation: "Pending" } },
+    { id: "evt-005", tenantId: demoTenantId, timestamp: nowMinus(11), user: "svc-payroll-demo", type: "Integration system user", source: "ISU Inventory RaaS", ip: "192.0.2.80", severity: "Medium", action: "Integration system user has UI sign-on enabled", rawPayload: { accountType: "Integration System User", uiSignOn: true, passwordExpiry: "Never" } },
+    { id: "evt-006", tenantId: demoTenantId, timestamp: nowMinus(19), user: "d.williams@northstar-demo.example", type: "Proxy / impersonation", source: "Proxy Audit RaaS", ip: "203.0.113.88", severity: "Low", action: "Proxy session started in production tenant", rawPayload: { proxyUser: "d.williams@northstar-demo.example", targetUser: "c.brown@northstar-demo.example", environment: "Production" } },
+    { id: "evt-007", tenantId: demoTenantId, timestamp: nowMinus(26), user: "r.kim@northstar-demo.example", type: "Bulk data access", source: "Privacy Activity Report", ip: "203.0.113.114", severity: "High", action: "Unusual volume of compensation records viewed", rawPayload: { recordsViewed: 486, domain: "Compensation", windowMinutes: 12 } },
+    { id: "evt-008", tenantId: demoTenantId, timestamp: nowMinus(31), user: "e.jones@northstar-demo.example", type: "Sign-on", source: "Workday Privacy API", ip: "198.51.100.5", severity: "Info", action: "Successful sign-on from a new country", rawPayload: { country: "GB", device: "Safari on iPhone", session: "demo-session-119" } },
+  ];
+  for (const event of eventRows) await saveRecord("event", stringValue(event.id), demoTenantId, event);
+
+  const alertRows: Json[] = [
+    { id: "alt-001", tenantId: demoTenantId, severity: "Critical", rule: "Privileged group membership changed", user: "a.patel@northstar-demo.example", firstSeen: nowMinus(2.6), lastSeen: nowMinus(2.5), count: 1, status: "New", assignee: null, notes: "", evidence: ["Added to Tenant Security Administrator", "Initiated by m.roberts@northstar-demo.example", "Production tenant"] },
+    { id: "alt-002", tenantId: demoTenantId, severity: "High", rule: "Repeated failed sign-ons followed by success", user: "jules.morgan@northstar-demo.example", firstSeen: nowMinus(0.5), lastSeen: nowMinus(0.4), count: 5, status: "Investigating", assignee: "Security Operations", notes: "Review source IP and MFA challenge.", evidence: ["4 failed sign-ons in 6 minutes", "Successful sign-on from 203.0.113.42", "New device fingerprint"] },
+    { id: "alt-003", tenantId: demoTenantId, severity: "High", rule: "MFA policy weakened", user: "m.roberts@northstar-demo.example", firstSeen: nowMinus(5), lastSeen: nowMinus(5), count: 1, status: "Acknowledged", assignee: "A. Security", notes: "", evidence: ["MFA changed from Required to Exempt", "Change is pending activation"] },
+    { id: "alt-004", tenantId: demoTenantId, severity: "Medium", rule: "Integration user has interactive sign-on", user: "svc-payroll-demo", firstSeen: nowMinus(11), lastSeen: nowMinus(11), count: 1, status: "New", assignee: null, notes: "", evidence: ["UI sign-on enabled", "Password does not expire"] },
+    { id: "alt-005", tenantId: demoTenantId, severity: "Medium", rule: "Privileged account signed in off-hours", user: "s.chen@northstar-demo.example", firstSeen: nowMinus(1.2), lastSeen: nowMinus(1.1), count: 1, status: "New", assignee: null, notes: "", evidence: ["Sign-on at 02:14 local time", "Security group: Tenant Security Administrator"] },
+  ];
+  for (const alert of alertRows) await saveRecord("alert", stringValue(alert.id), demoTenantId, alert);
+
+  const recommendationRows: Json[] = [
+    { id: "rec-001", tenantId: demoTenantId, title: "Review the new privileged group assignment", why: "A new administrator-level membership can grant broad access to tenant configuration.", evidence: "a.patel@northstar-demo.example was added to Tenant Security Administrator 2 hours ago.", remediation: ["Confirm the request with the change owner.", "Remove the assignment if it is not approved.", "Require a second approver for future privileged group changes."], effort: "Low", impact: "High", status: "Accepted" },
+    { id: "rec-002", tenantId: demoTenantId, title: "Restore the MFA requirement for integration administrators", why: "The policy change would exempt a sensitive administrator group from MFA.", evidence: "MFA changed from Required to Exempt; the activation is pending.", remediation: ["Review the pending policy change.", "Restore the required MFA setting.", "Add a rule to alert on future MFA exemptions."], effort: "Low", impact: "High", status: "Planned" },
+    { id: "rec-003", tenantId: demoTenantId, title: "Restrict interactive sign-on for service accounts", why: "Integration system users generally should not be used for interactive sessions.", evidence: "svc-payroll-demo has UI sign-on enabled and a non-expiring password.", remediation: ["Disable UI sign-on for the integration user.", "Rotate its credential.", "Apply an IP allowlist and review password expiry controls."], effort: "Medium", impact: "High", status: "Accepted" },
+    { id: "rec-004", tenantId: demoTenantId, title: "Add a report for dormant privileged accounts", why: "Current data does not show a reliable last-used date for every privileged account.", evidence: "Visibility gap: no configured report covers dormant administrator accounts.", remediation: ["Create a RaaS report for privileged users and last sign-on date.", "Map user, group, and last activity fields.", "Schedule the report daily."], effort: "Medium", impact: "Medium", status: "Planned" },
+  ];
+  for (const recommendation of recommendationRows) await saveRecord("recommendation", stringValue(recommendation.id), demoTenantId, recommendation);
+
+  const report: Json = {
+    id: "rpt-demo-signons",
+    tenantId: demoTenantId,
+    name: "Sign-on history (demo)",
+    endpointUrl: "https://example.invalid/ccx/service/customreport2",
+    wsdlUrl: "https://example.invalid/ccx/service/customreport2?wsdl",
+    format: "SOAP",
+    category: "Sign-ons",
+    schedule: "Daily",
+    lastRunStatus: "Success",
+    rowCount: 184,
+    parameters: { startDate: "last_24_hours" },
+    fieldMapping: { user: "User", timestamp: "Sign-on Moment", ip: "Source IP", action: "Result" },
+  };
+  await saveRecord("report", stringValue(report.id), demoTenantId, report);
+}
+
+function encryptionKey(): Buffer {
+  const configured = process.env.SENTINEL_ENCRYPTION_KEY;
+  if (!configured) throw new Error("SENTINEL_ENCRYPTION_KEY is not configured");
+  return createHash("sha256").update(configured).digest();
+}
+
+function encrypt(value: Json): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return `${iv.toString("base64")}.${cipher.getAuthTag().toString("base64")}.${encrypted.toString("base64")}`;
+}
+
+function decrypt(value: unknown): Json {
+  if (typeof value !== "string") return {};
+  const [ivText, tagText, cipherText] = value.split(".");
+  if (!ivText || !tagText || !cipherText) throw new Error("Stored connection secret is unreadable");
+  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivText, "base64"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64"));
+  const clear = Buffer.concat([decipher.update(Buffer.from(cipherText, "base64")), decipher.final()]);
+  return JSON.parse(clear.toString("utf8")) as Json;
+}
+
+function ipv4IsPrivate(address: string): boolean {
+  const parts = address.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => part < 0 || part > 255)) return true;
+  const [a, b] = parts;
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+function isPrivateAddress(address: string): boolean {
+  if (isIP(address) === 4) return ipv4IsPrivate(address);
+  const normalized = address.toLowerCase();
+  if (normalized.startsWith("::ffff:")) {
+    const mapped = normalized.slice(7);
+    return isIP(mapped) === 4 ? ipv4IsPrivate(mapped) : true;
+  }
+  return normalized === "::" || normalized === "::1" ||
+    normalized.startsWith("fc") || normalized.startsWith("fd") ||
+    normalized.startsWith("fe8") || normalized.startsWith("fe9") ||
+    normalized.startsWith("fea") || normalized.startsWith("feb");
+}
+
+async function resolvePublicHost(hostname: string): Promise<{ address: string; family: number }> {
+  if (isIP(hostname)) {
+    if (isPrivateAddress(hostname)) throw new Error("Private or reserved network addresses are not allowed");
+    return { address: hostname, family: isIP(hostname) };
+  }
+  const results = await lookup(hostname, { all: true, verbatim: true });
+  if (results.length === 0 || results.some((item) => isPrivateAddress(item.address))) {
+    throw new Error("Host resolves to a private or reserved network address");
+  }
+  return { address: results[0].address, family: results[0].family };
+}
+
+async function safeRequest(urlText: string, options: SafeRequestOptions = {}): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
+  const url = new URL(urlText);
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("Only HTTPS endpoints without embedded credentials are allowed");
+  }
+  if (url.hostname === "localhost" || url.hostname.endsWith(".localhost") || url.hostname.endsWith(".local")) {
+    throw new Error("Private or local endpoints are not allowed");
+  }
+  const resolved = await resolvePublicHost(url.hostname);
+  return await new Promise((resolve, reject) => {
+    const request = https.request(
+      {
+        protocol: "https:",
+        hostname: url.hostname,
+        port: url.port || 443,
+        path: `${url.pathname}${url.search}`,
+        method: options.method ?? "GET",
+        headers: options.headers,
+        servername: url.hostname,
+        timeout: 10_000,
+        lookup: (_hostname, _lookupOptions, callback) => callback(null, resolved.address, resolved.family),
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        response.on("data", (chunk: Buffer) => {
+          bytes += chunk.length;
+          if (bytes > 2_000_000) {
+            request.destroy(new Error("Remote response exceeded the 2 MB limit"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () => resolve({
+          status: response.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString("utf8"),
+          headers: response.headers,
+        }));
+      },
+    );
+    request.on("timeout", () => request.destroy(new Error("Remote request timed out")));
+    request.on("error", reject);
+    if (options.body) request.write(options.body);
+    request.end();
+  });
+}
+
+async function requestAccessToken(tenant: Json, tenantRecordId: string): Promise<string> {
+  const cached = tokenCache.get(tenantRecordId);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.value;
+  const connection = decrypt(tenant.connectionCipher);
+  const endpoint = stringValue(connection.tokenEndpoint);
+  const clientId = stringValue(connection.clientId);
+  const clientSecret = stringValue(connection.clientSecret);
+  const refreshToken = stringValue(connection.refreshToken);
+  if (!endpoint || !clientId || !clientSecret || !refreshToken) {
+    throw new Error("OAuth token endpoint, client ID, client secret, and refresh token are required");
+  }
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    client_id: clientId,
+    client_secret: clientSecret,
+  }).toString();
+  const result = await safeRequest(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body,
+  });
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`OAuth token request returned HTTP ${result.status}`);
+  }
+  const tokenData = JSON.parse(result.body) as Json;
+  const token = stringValue(tokenData.access_token);
+  if (!token) throw new Error("OAuth response did not contain an access token");
+  const expires = Number(tokenData.expires_in) || 3600;
+  tokenCache.set(tenantRecordId, { value: token, expiresAt: Date.now() + expires * 1000 });
+  return token;
+}
+
+async function authenticatedRequest(
+  tenant: Json,
+  tenantRecordId: string,
+  url: string,
+  options: SafeRequestOptions = {},
+): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
+  const token = await requestAccessToken(tenant, tenantRecordId);
+  const headers = { ...options.headers, authorization: `Bearer ${token}` };
+  let result = await safeRequest(url, { ...options, headers });
+  if (result.status === 401) {
+    tokenCache.delete(tenantRecordId);
+    const refreshed = await requestAccessToken(tenant, tenantRecordId);
+    result = await safeRequest(url, {
+      ...options,
+      headers: { ...options.headers, authorization: `Bearer ${refreshed}` },
+    });
+  }
+  return result;
+}
+
+function publicTenant(data: Json): Json {
+  const { connectionCipher: _neverReturn, ...safe } = data;
+  return safe;
+}
+
+async function addAudit(userId: string, tenantId: string, action: string, target: string): Promise<void> {
+  const id = `evt-${randomUUID()}`;
+  await saveRecord("event", id, tenantId, {
+    id, tenantId, timestamp: new Date().toISOString(), user: userId,
+    type: "Security Sentinel audit", source: "Internal audit trail",
+    ip: "Unavailable", severity: "Info", action, rawPayload: { target, actorId: userId },
+  });
+}
+
+async function ensureUserRole(userId: string): Promise<SentinelRole> {
+  const id = `member-${userId}`;
+  const current = await readRecord("member", id);
+  if (current && ["Admin", "Analyst", "Viewer"].includes(stringValue(current.role))) {
+    return current.role as SentinelRole;
+  }
+  const users = await db.select({ id: sentinelRecordsTable.id }).from(sentinelRecordsTable).where(eq(sentinelRecordsTable.kind, "member"));
+  const role: SentinelRole = users.length === 0 ? "Admin" : "Viewer";
+  await saveRecord("member", id, null, { id, userId, role, tenantIds: [demoTenantId] });
+  return role;
+}
+
+async function requireSentinelAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      res.status(401).json({ error: "Sign in to access Security Sentinel." });
+      return;
+    }
+    const role = await ensureUserRole(auth.userId);
+    res.locals.sentinelUser = { id: auth.userId, role };
+    next();
+  } catch (error) {
+    req.log.error({ err: error }, "Could not establish Security Sentinel access");
+    res.status(500).json({ error: "Could not establish app access." });
+  }
+}
+
+function requireRole(res: Response, roles: SentinelRole[]): boolean {
+  const user = res.locals.sentinelUser as { id: string; role: SentinelRole } | undefined;
+  if (!user || !roles.includes(user.role)) {
+    res.status(403).json({ error: "Your app role does not allow this action." });
+    return false;
+  }
+  return true;
+}
+
+async function canAccessTenant(res: Response, tenantId: string): Promise<boolean> {
+  const user = res.locals.sentinelUser as { id: string; role: SentinelRole } | undefined;
+  if (!user) return false;
+  if (user.role === "Admin" || user.role === "Analyst") return true;
+  const member = await readRecord("member", `member-${user.id}`);
+  const assigned = Array.isArray(member?.tenantIds) ? member.tenantIds : [demoTenantId];
+  return assigned.includes(tenantId);
+}
+
+async function getTenantByPublicId(id: string): Promise<{ recordId: string; data: Json } | undefined> {
+  const tenants = await readRecords("tenant");
+  const match = tenants.find((tenant) => tenant.id === id);
+  return match ? { recordId: `tenant-${id}`, data: match } : undefined;
+}
+
+function parseXmlNames(xml: string, tag: string): string[] {
+  const names = new Set<string>();
+  const regex = new RegExp(`<(?:(?:[\\w.-]+):)?${tag}\\b[^>]*\\bname=["']([^"']+)["'][^>]*>`, "gi");
+  for (const match of xml.matchAll(regex)) names.add(match[1]);
+  return [...names].slice(0, 80);
+}
+
+function escapeXml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function parseResponseRows(body: string, contentType: string): Json[] {
+  if (contentType.includes("json") || body.trim().startsWith("{") || body.trim().startsWith("[")) {
+    const parsed = JSON.parse(body) as unknown;
+    if (Array.isArray(parsed)) return parsed.filter((row): row is Json => typeof row === "object" && row !== null).slice(0, 25);
+    if (typeof parsed === "object" && parsed !== null) {
+      const record = parsed as Json;
+      const collection = record.data ?? record.results ?? record.Report_Entry ?? record.report;
+      if (Array.isArray(collection)) return collection.filter((row): row is Json => typeof row === "object" && row !== null).slice(0, 25);
+      return [record];
+    }
+    return [];
+  }
+  const rowBlocks = [...body.matchAll(/<(?:[\w.-]+:)?Report_Entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?Report_Entry>/gi)];
+  return rowBlocks.slice(0, 25).map((match) => {
+    const row: Json = {};
+    for (const field of match[1].matchAll(/<(?:[\w.-]+:)?([\w.-]+)\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?\1>/gi)) {
+      row[field[1]] = field[2].replace(/<[^>]+>/g, "").trim();
+    }
+    return row;
+  });
+}
+
+router.use(requireSentinelAuth);
+router.use((req, res, next) => {
+  if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) {
+    next();
+    return;
+  }
+  const origin = req.get("origin") ?? req.get("referer");
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const expectedHost = forwardedHost ?? req.get("host");
+  try {
+    if (!origin || !expectedHost || new URL(origin).host !== expectedHost) {
+      res.status(403).json({ error: "Request origin was not accepted." });
+      return;
+    }
+  } catch {
+    res.status(403).json({ error: "Request origin was not accepted." });
+    return;
+  }
+  const key = `${req.ip}:${Math.floor(Date.now() / 60_000)}`;
+  const window = requestWindows.get(key) ?? { startedAt: Date.now(), count: 0 };
+  window.count += 1;
+  requestWindows.set(key, window);
+  if (window.count > 30) {
+    res.status(429).json({ error: "Too many changes or connection checks. Try again shortly." });
+    return;
+  }
+  next();
+});
+
+router.get("/sentinel/session", async (_req, res): Promise<void> => {
+  const user = res.locals.sentinelUser as { id: string; role: SentinelRole };
+  res.json(GetSentinelSessionResponse.parse({ userId: user.id, role: user.role }));
+});
+
+router.get("/sentinel/users", async (_req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  const users = (await readRecords("member")).map((member) => ({
+    userId: stringValue(member.userId),
+    role: stringValue(member.role, "Viewer"),
+    tenantIds: Array.isArray(member.tenantIds) ? member.tenantIds.filter((id): id is string => typeof id === "string") : [demoTenantId],
+  }));
+  res.json(ListSentinelUsersResponse.parse(users));
+});
+
+router.patch("/sentinel/users", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  const params = UpdateSentinelUserQueryParams.safeParse(req.query);
+  const input = UpdateSentinelUserBody.safeParse(req.body);
+  if (!params.success || !input.success) {
+    res.status(400).json({ error: "A valid user ID, role, and tenant assignment list are required." });
+    return;
+  }
+  const recordId = `member-${params.data.userId}`;
+  const member = await readRecord("member", recordId);
+  if (!member) {
+    res.status(404).json({ error: "App member not found." });
+    return;
+  }
+  const knownTenants = (await readRecords("tenant")).map((tenant) => stringValue(tenant.id));
+  if (input.data.tenantIds.some((id) => !knownTenants.includes(id))) {
+    res.status(400).json({ error: "Tenant assignment includes an unknown tenant." });
+    return;
+  }
+  const updated = {
+    ...member,
+    role: input.data.role,
+    tenantIds: [...new Set([demoTenantId, ...input.data.tenantIds])],
+  };
+  await saveRecord("member", recordId, null, updated);
+  const actor = res.locals.sentinelUser as { id: string };
+  await addAudit(actor.id, demoTenantId, `Changed app role to ${input.data.role}`, params.data.userId);
+  res.json(UpdateSentinelUserResponse.parse({
+    userId: params.data.userId, role: stringValue(updated.role),
+    tenantIds: updated.tenantIds,
+  }));
+});
+
+router.get("/sentinel/tenants", async (_req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenants = [];
+  for (const tenant of await readRecords("tenant")) {
+    if (await canAccessTenant(res, stringValue(tenant.id))) tenants.push(publicTenant(tenant));
+  }
+  res.json(ListSentinelTenantsResponse.parse(tenants));
+});
+
+router.post("/sentinel/tenants", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  const parsed = CreateSentinelTenantBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (![input.restBaseUrl, input.tokenEndpoint, input.authorizationEndpoint].every((url) => isHttpsUrl(url))) {
+    res.status(400).json({ error: "Connection endpoints must use HTTPS and must not contain embedded credentials." });
+    return;
+  }
+  const id = randomUUID();
+  const credentials: Json = {
+    tokenEndpoint: input.tokenEndpoint ?? "",
+    authorizationEndpoint: input.authorizationEndpoint ?? "",
+    clientId: input.clientId ?? "",
+    clientSecret: input.clientSecret ?? "",
+    refreshToken: input.refreshToken ?? "",
+    isuUsername: input.isuUsername ?? "",
+    isuPassword: input.isuPassword ?? "",
+  };
+  let connectionCipher: string;
+  try {
+    connectionCipher = encrypt(credentials);
+  } catch (error) {
+    req.log.error({ err: error }, "Unable to encrypt tenant credentials");
+    res.status(503).json({ error: "Credential encryption is not available. Check project secret configuration." });
+    return;
+  }
+  const data: Json = {
+    id, name: input.name, tenantId: input.tenantId, host: input.host ?? null,
+    restBaseUrl: input.restBaseUrl ?? null, demo: false,
+    connectionConfigured: Boolean((credentials.clientId && credentials.clientSecret && credentials.refreshToken) || (credentials.isuUsername && credentials.isuPassword)),
+    connectionCipher,
+  };
+  await saveRecord("tenant", `tenant-${id}`, id, data);
+  const user = res.locals.sentinelUser as { id: string };
+  await saveRecord("member", `member-${user.id}`, null, {
+    id: `member-${user.id}`, userId: user.id, role: "Admin", tenantIds: [demoTenantId, id],
+  });
+  await addAudit(user.id, id, "Created a tenant connection", stringValue(input.name));
+  res.status(201).json(CreateSentinelTenantResponse.parse(publicTenant(data)));
+});
+
+router.patch("/sentinel/tenants/:id", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const parsed = UpdateSentinelTenantBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const existing = await getTenantByPublicId(id);
+  if (!existing || existing.data.demo === true) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+  const priorCredentials = decrypt(existing.data.connectionCipher);
+  const input = parsed.data;
+  const nextCredentials: Json = {
+    tokenEndpoint: input.tokenEndpoint || priorCredentials.tokenEndpoint || "",
+    authorizationEndpoint: input.authorizationEndpoint || priorCredentials.authorizationEndpoint || "",
+    clientId: input.clientId || priorCredentials.clientId || "",
+    clientSecret: input.clientSecret || priorCredentials.clientSecret || "",
+    refreshToken: input.refreshToken || priorCredentials.refreshToken || "",
+    isuUsername: input.isuUsername || priorCredentials.isuUsername || "",
+    isuPassword: input.isuPassword || priorCredentials.isuPassword || "",
+  };
+  const data: Json = {
+    ...existing.data, name: input.name, tenantId: input.tenantId, host: input.host ?? null,
+    restBaseUrl: input.restBaseUrl ?? null,
+    connectionConfigured: Boolean((nextCredentials.clientId && nextCredentials.clientSecret && nextCredentials.refreshToken) || (nextCredentials.isuUsername && nextCredentials.isuPassword)),
+    connectionCipher: encrypt(nextCredentials),
+  };
+  await saveRecord("tenant", existing.recordId, id, data);
+  tokenCache.delete(existing.recordId);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, id, "Updated tenant connection settings", stringValue(input.name));
+  res.json(UpdateSentinelTenantResponse.parse(publicTenant(data)));
+});
+
+router.post("/sentinel/tenants/:id/test-connection", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const tenant = await getTenantByPublicId(id);
+  if (!tenant || tenant.data.demo === true) {
+    res.status(404).json({ error: "A live tenant connection was not found." });
+    return;
+  }
+  let oauthStatus = "Failed";
+  let restStatus = "Not tested";
+  let soapStatus = "Not configured — add a report with a WSDL URL";
+  let accessToken = "";
+  try {
+    accessToken = await requestAccessToken(tenant.data, tenant.recordId);
+    oauthStatus = "Passed — OAuth access token received";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Connection request failed";
+    oauthStatus = `Failed — ${message}`;
+  }
+  const restBase = stringValue(tenant.data.restBaseUrl);
+  if (!restBase) {
+    restStatus = "Failed — REST base URL is missing";
+  } else if (!accessToken) {
+    restStatus = "Not tested — OAuth access token unavailable";
+  } else {
+    try {
+      const restUrl = `${restBase.replace(/\/+$/, "")}/ccx/api/privacy/v1/${encodeURIComponent(stringValue(tenant.data.tenantId))}?limit=1`;
+      const result = await authenticatedRequest(tenant.data, tenant.recordId, restUrl, { headers: { accept: "application/json" } });
+      restStatus = result.status >= 200 && result.status < 300
+        ? `Passed — HTTP ${result.status}`
+        : `Failed — HTTP ${result.status}`;
+    } catch (error) {
+      restStatus = `Failed — ${error instanceof Error ? error.message : "REST request failed"}`;
+    }
+  }
+  const reports = await readRecords("report", id);
+  const wsdl = reports.find((report) => report.format === "SOAP" || report.wsdlUrl);
+  if (wsdl) {
+    try {
+      const credentials = decrypt(tenant.data.connectionCipher);
+      const auth: Record<string, string> = accessToken
+        ? { authorization: `Bearer ${accessToken}` }
+        : credentials.isuUsername && credentials.isuPassword
+          ? { authorization: `Basic ${Buffer.from(`${credentials.isuUsername}:${credentials.isuPassword}`).toString("base64")}` }
+          : {};
+      const result = await safeRequest(stringValue(wsdl.wsdlUrl), { headers: { ...auth, accept: "text/xml, application/xml" } });
+      soapStatus = result.status >= 200 && result.status < 300
+        ? `Passed — WSDL reachable (HTTP ${result.status})`
+        : `Failed — WSDL returned HTTP ${result.status}`;
+    } catch (error) {
+      soapStatus = `Failed — ${error instanceof Error ? error.message : "WSDL request failed"}`;
+    }
+  }
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, id, "Tested a Workday tenant connection", stringValue(tenant.data.name));
+  res.json(TestSentinelTenantConnectionResponse.parse({ oauth: oauthStatus, rest: restStatus, soap: soapStatus }));
+});
+
+router.get("/sentinel/overview", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const [alerts, events, recommendations] = await Promise.all([
+    readRecords("alert", tenantId), readRecords("event", tenantId), readRecords("recommendation", tenantId),
+  ]);
+  const open = alerts.filter((alert) => !["Resolved", "False Positive"].includes(stringValue(alert.status)));
+  const severityCounts: Json = {};
+  for (const severity of severityNames) severityCounts[severity] = open.filter((alert) => alert.severity === severity).length;
+  const score = Math.max(0, 100 - (severityCounts.Critical as number) * 18 - (severityCounts.High as number) * 9 - (severityCounts.Medium as number) * 4);
+  const tenant = await getTenantByPublicId(tenantId);
+  const overview = {
+    postureScore: score,
+    postureTrend: 3,
+    openAlerts: open.length,
+    alertsBySeverity: severityCounts,
+    recentEvents: events.sort((a, b) => stringValue(b.timestamp).localeCompare(stringValue(a.timestamp))).slice(0, 6),
+    recommendations: recommendations.slice(0, 3),
+    dataSourceHealth: tenant?.data.demo ? "Demo data" : tenant?.data.connectionConfigured ? "Connection configured" : "Setup required",
+  };
+  res.json(GetSentinelOverviewResponse.parse(overview));
+});
+
+router.get("/sentinel/reports", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  res.json(ListSentinelReportsResponse.parse(await readRecords("report", tenantId)));
+});
+
+router.post("/sentinel/reports", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const parsed = CreateSentinelReportBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (!isHttpsUrl(input.endpointUrl) || !isHttpsUrl(input.wsdlUrl)) {
+    res.status(400).json({ error: "Report endpoint and WSDL URLs must use HTTPS." });
+    return;
+  }
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+  const id = randomUUID();
+  const data: Json = {
+    id, tenantId: input.tenantId, name: input.name, endpointUrl: input.endpointUrl, wsdlUrl: input.wsdlUrl,
+    format: input.format, category: input.category, schedule: input.schedule, lastRunStatus: "Not run",
+    rowCount: 0, parameters: input.parameters ?? {}, fieldMapping: input.fieldMapping ?? {},
+  };
+  await saveRecord("report", `report-${id}`, input.tenantId, data);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, input.tenantId, "Added a custom report", input.name);
+  res.status(201).json(CreateSentinelReportResponse.parse(data));
+});
+
+router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => {
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  await ensureDemoData();
+  const report = await readRecord("report", `report-${id}`) ?? await readRecord("report", id);
+  if (!report) {
+    res.status(404).json({ error: "Report not found." });
+    return;
+  }
+  const tenantId = stringValue(report.tenantId);
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+  if (tenant.data.demo === true) {
+    const events = await readRecords("event", tenantId);
+    const rows = events.slice(0, 4).map((event) => ({
+      User: event.user, Timestamp: event.timestamp, "Source IP": event.ip, Action: event.action,
+    }));
+    res.json(PreviewSentinelReportResponse.parse({
+      operations: ["Get_Report_Data"],
+      fields: ["User", "Timestamp", "Source IP", "Action"],
+      rows,
+    }));
+    return;
+  }
+  try {
+    const wsdlResult = await safeRequest(stringValue(report.wsdlUrl), { headers: { accept: "text/xml, application/xml" } });
+    if (wsdlResult.status < 200 || wsdlResult.status >= 300) {
+      res.status(502).json({ error: `WSDL request returned HTTP ${wsdlResult.status}` });
+      return;
+    }
+    const operations = parseXmlNames(wsdlResult.body, "operation");
+    const fields = parseXmlNames(wsdlResult.body, "element");
+    const credentials = decrypt(tenant.data.connectionCipher);
+    let token: string | undefined;
+    try {
+      token = await requestAccessToken(tenant.data, `tenant-${tenantId}`);
+    } catch {
+      // Basic authentication is a supported fallback for RaaS-only connections.
+    }
+    const headers: Record<string, string> = { accept: "application/json, application/xml, text/xml" };
+    if (token) headers.authorization = `Bearer ${token}`;
+    else if (credentials.isuUsername && credentials.isuPassword) {
+      headers.authorization = `Basic ${Buffer.from(`${credentials.isuUsername}:${credentials.isuPassword}`).toString("base64")}`;
+    } else {
+      res.status(400).json({ error: "Configure OAuth or the optional integration user before previewing live data." });
+      return;
+    }
+    let endpoint = new URL(stringValue(report.endpointUrl));
+    const params = typeof report.parameters === "object" && report.parameters !== null ? report.parameters as Json : {};
+    for (const [key, value] of Object.entries(params)) {
+      const resolvedValue = value === "last_24_hours" ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() : String(value);
+      endpoint.searchParams.set(key, resolvedValue);
+    }
+    let result: { status: number; body: string; headers: IncomingHttpHeaders };
+    if (report.format === "SOAP") {
+      const addressMatch = wsdlResult.body.match(/<(?:[\w.-]+:)?address\b[^>]*\blocation=["']([^"']+)["']/i);
+      const soapEndpoint = addressMatch?.[1] ?? endpoint.toString();
+      const operation = operations[0] ?? "Get_Report_Data";
+      const soapParams = Object.entries(params).map(([key, value]) =>
+        `<${key}>${escapeXml(String(value))}</${key}>`,
+      ).join("");
+      const envelope = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><${operation}>${soapParams}</${operation}></soapenv:Body></soapenv:Envelope>`;
+      if (token) {
+        result = await authenticatedRequest(tenant.data, `tenant-${tenantId}`, soapEndpoint, {
+          method: "POST",
+          headers: { "content-type": "text/xml; charset=utf-8", soapaction: operation },
+          body: envelope,
+        });
+      } else {
+        result = await safeRequest(soapEndpoint, {
+          method: "POST",
+          headers: { ...headers, "content-type": "text/xml; charset=utf-8", soapaction: operation },
+          body: envelope,
+        });
+      }
+    } else {
+      if (token) result = await authenticatedRequest(tenant.data, `tenant-${tenantId}`, endpoint.toString(), { headers: { accept: "application/json, application/xml, text/xml" } });
+      else result = await safeRequest(endpoint.toString(), { headers });
+    }
+    if (result.status < 200 || result.status >= 300) {
+      res.status(502).json({ error: `Report request returned HTTP ${result.status}` });
+      return;
+    }
+    const rows = parseResponseRows(result.body, String(result.headers["content-type"] ?? ""));
+    const user = res.locals.sentinelUser as { id: string };
+    await addAudit(user.id, tenantId, "Previewed a custom report", stringValue(report.name));
+    res.json(PreviewSentinelReportResponse.parse({ operations, fields, rows }));
+  } catch (error) {
+    req.log.warn({ err: error }, "Custom report preview failed");
+    res.status(502).json({ error: error instanceof Error ? error.message : "Report preview failed." });
+  }
+});
+
+router.get("/sentinel/alerts", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const alerts = await readRecords("alert", tenantId);
+  alerts.sort((a, b) => {
+    const order: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 };
+    return (order[stringValue(a.severity)] ?? 5) - (order[stringValue(b.severity)] ?? 5);
+  });
+  res.json(ListSentinelAlertsResponse.parse(alerts));
+});
+
+router.patch("/sentinel/alerts/:id", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const parsed = UpdateSentinelAlertBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const alert = await readRecord("alert", id) ?? await readRecord("alert", `alert-${id}`);
+  if (!alert || !(await canAccessTenant(res, stringValue(alert.tenantId)))) {
+    res.status(404).json({ error: "Alert not found." });
+    return;
+  }
+  const updated = { ...alert, ...parsed.data };
+  await saveRecord("alert", id, stringValue(alert.tenantId), updated);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, stringValue(alert.tenantId), `Updated alert status to ${stringValue(parsed.data.status) || "unchanged"}`, stringValue(alert.rule));
+  res.json(UpdateSentinelAlertResponse.parse(updated));
+});
+
+router.get("/sentinel/events", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const events = await readRecords("event", tenantId);
+  events.sort((a, b) => stringValue(b.timestamp).localeCompare(stringValue(a.timestamp)));
+  res.json(ListSentinelEventsResponse.parse(events));
+});
+
+router.get("/sentinel/recommendations", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  res.json(ListSentinelRecommendationsResponse.parse(await readRecords("recommendation", tenantId)));
+});
+
+router.patch("/sentinel/recommendations/:id", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const parsed = UpdateSentinelRecommendationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const recommendation = await readRecord("recommendation", id) ?? await readRecord("recommendation", `recommendation-${id}`);
+  if (!recommendation || !(await canAccessTenant(res, stringValue(recommendation.tenantId)))) {
+    res.status(404).json({ error: "Recommendation not found." });
+    return;
+  }
+  const updated = { ...recommendation, ...parsed.data };
+  await saveRecord("recommendation", id, stringValue(recommendation.tenantId), updated);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, stringValue(recommendation.tenantId), `Updated recommendation to ${parsed.data.status}`, stringValue(recommendation.title));
+  res.json(UpdateSentinelRecommendationResponse.parse(updated));
+});
+
+export default router;
