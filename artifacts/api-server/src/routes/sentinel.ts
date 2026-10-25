@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { isIP } from "node:net";
 import https from "node:https";
 import { and, eq } from "drizzle-orm";
-import { getAuth } from "@clerk/express";
+import { clerkClient, getAuth } from "@clerk/express";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, sentinelRecordsTable } from "@workspace/db";
 import {
@@ -325,14 +325,38 @@ async function addAudit(userId: string, tenantId: string, action: string, target
 
 async function ensureUserRole(userId: string): Promise<SentinelRole> {
   const id = `member-${userId}`;
+  const grants = (await readRecords("admin-bootstrap-grant")).filter((grant) => grant.status === "pending");
+  if (grants.length > 0) {
+    const identity = await clerkClient.users.getUser(userId);
+    const verifiedEmails = identity.emailAddresses
+      .filter((email) => email.verification?.status === "verified")
+      .map((email) => email.emailAddress.toLowerCase());
+    const grant = grants.find((candidate) => verifiedEmails.includes(stringValue(candidate.email).toLowerCase()));
+    if (grant) {
+      await db.transaction(async (tx) => {
+        const [locked] = await tx.select().from(sentinelRecordsTable)
+          .where(eq(sentinelRecordsTable.id, stringValue(grant.id))).for("update");
+        if (!locked || locked.data.status !== "pending") return;
+        const [member] = await tx.select().from(sentinelRecordsTable).where(eq(sentinelRecordsTable.id, id));
+        const data = { ...member?.data, id, userId, role: "Admin", tenantIds: member?.data.tenantIds ?? [demoTenantId] };
+        await tx.insert(sentinelRecordsTable).values({ id, kind: "member", tenantId: null, data })
+          .onConflictDoUpdate({ target: sentinelRecordsTable.id, set: { data, updatedAt: new Date() } });
+        await tx.update(sentinelRecordsTable).set({
+          data: { ...locked.data, status: "consumed", consumedBy: userId, consumedAt: new Date().toISOString() },
+          updatedAt: new Date(),
+        }).where(eq(sentinelRecordsTable.id, locked.id));
+      });
+    }
+  }
   const current = await readRecord("member", id);
   if (current && ["Admin", "Analyst", "Viewer"].includes(stringValue(current.role))) {
     return current.role as SentinelRole;
   }
-  const users = await db.select({ id: sentinelRecordsTable.id }).from(sentinelRecordsTable).where(eq(sentinelRecordsTable.kind, "member"));
-  const role: SentinelRole = users.length === 0 ? "Admin" : "Viewer";
-  await saveRecord("member", id, null, { id, userId, role, tenantIds: [demoTenantId] });
-  return role;
+  await db.insert(sentinelRecordsTable).values({
+    id, kind: "member", tenantId: null, data: { id, userId, role: "Viewer", tenantIds: [demoTenantId] },
+  }).onConflictDoNothing();
+  const member = await readRecord("member", id);
+  return stringValue(member?.role, "Viewer") as SentinelRole;
 }
 
 async function requireSentinelAuth(req: Request, res: Response, next: NextFunction): Promise<void> {

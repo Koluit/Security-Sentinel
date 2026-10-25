@@ -38,7 +38,7 @@ export default function UsersAndRoles() {
       <div><div className="eyebrow">TEAM ACCESS</div><h2 className="display">App members</h2></div>
       <Users size={20} />
     </div>
-    <p className="settings-help">The first signed-in team member becomes Admin. New members start as Viewers and can access the Demo Tenant until an Admin changes their access.</p>
+    <p className="settings-help">Admin access is assigned explicitly. New members start as Viewers and can access the Demo Tenant until an Admin changes their access.</p>
     {membersQuery.isLoading && <div className="loading-note">Loading team members…</div>}
     {membersQuery.isError && <div className="form-error">Unable to load team members.</div>}
     {!membersQuery.isLoading && !membersQuery.isError && members.length === 0 && <div className="empty-state"><Shield size={20}/><strong>No members found</strong><span>Members appear after signing into the app.</span></div>}
