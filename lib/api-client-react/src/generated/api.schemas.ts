@@ -66,6 +66,10 @@ export interface SentinelReport {
   category: string;
   schedule: string;
   lastRunStatus: string;
+  /** @nullable */
+  lastRunAt?: string | null;
+  /** @nullable */
+  lastError?: string | null;
   rowCount: number;
   parameters?: SentinelReportParameters;
 }
@@ -180,6 +184,13 @@ export interface SentinelRecommendationUpdate {
 
 export type SentinelOverviewAlertsBySeverity = {[key: string]: number};
 
+export interface RiskyUserSummary {
+  user: string;
+  alertCount: number;
+  eventCount: number;
+  highestSeverity: string;
+}
+
 export interface SentinelOverview {
   postureScore: number;
   postureTrend: number;
@@ -188,6 +199,76 @@ export interface SentinelOverview {
   recentEvents: SentinelEvent[];
   recommendations: SentinelRecommendation[];
   dataSourceHealth: string;
+  /** @nullable */
+  lastSyncAt?: string | null;
+  totalEvents?: number;
+  riskyUsers?: RiskyUserSummary[];
+}
+
+export type SentinelRuleSeverity = typeof SentinelRuleSeverity[keyof typeof SentinelRuleSeverity];
+
+
+export const SentinelRuleSeverity = {
+  Critical: 'Critical',
+  High: 'High',
+  Medium: 'Medium',
+  Low: 'Low',
+  Info: 'Info',
+} as const;
+
+export interface SentinelRule {
+  id: string;
+  tenantId: string;
+  key: string;
+  name: string;
+  description: string;
+  severity: SentinelRuleSeverity;
+  source: string;
+  enabled: boolean;
+  threshold: number;
+  windowHours: number;
+}
+
+export type SentinelRuleUpdateSeverity = typeof SentinelRuleUpdateSeverity[keyof typeof SentinelRuleUpdateSeverity];
+
+
+export const SentinelRuleUpdateSeverity = {
+  Critical: 'Critical',
+  High: 'High',
+  Medium: 'Medium',
+  Low: 'Low',
+  Info: 'Info',
+} as const;
+
+export interface SentinelRuleUpdate {
+  enabled?: boolean;
+  severity?: SentinelRuleUpdateSeverity;
+  /** @minimum 1 */
+  threshold?: number;
+  /** @minimum 1 */
+  windowHours?: number;
+}
+
+export interface SyncRunResult {
+  reportId: string;
+  reportName: string;
+  status: string;
+  fetchedRows: number;
+  ingestedEvents: number;
+  alertsGenerated: number;
+  /** @nullable */
+  error?: string | null;
+}
+
+export interface TenantSyncResult {
+  tenantId: string;
+  syncedAt: string;
+  sourcesRun: number;
+  sourcesSucceeded: number;
+  sourcesFailed: number;
+  ingestedEvents: number;
+  alertsGenerated: number;
+  results: SyncRunResult[];
 }
 
 export type SentinelSessionRole = typeof SentinelSessionRole[keyof typeof SentinelSessionRole];
@@ -242,6 +323,14 @@ tenantId: string;
 };
 
 export type ListSentinelReportsParams = {
+tenantId: string;
+};
+
+export type DeleteSentinelReport200 = {
+  deleted: boolean;
+};
+
+export type ListSentinelRulesParams = {
 tenantId: string;
 };
 

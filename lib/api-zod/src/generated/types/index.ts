@@ -7,14 +7,17 @@
  */
 
 export * from './connectionTestResult';
+export * from './deleteSentinelReport200';
 export * from './getSentinelOverviewParams';
 export * from './healthStatus';
 export * from './listSentinelAlertsParams';
 export * from './listSentinelEventsParams';
 export * from './listSentinelRecommendationsParams';
 export * from './listSentinelReportsParams';
+export * from './listSentinelRulesParams';
 export * from './reportPreview';
 export * from './reportPreviewRowsItem';
+export * from './riskyUserSummary';
 export * from './sentinelAlert';
 export * from './sentinelAlertUpdate';
 export * from './sentinelAppUser';
@@ -36,8 +39,14 @@ export * from './sentinelReportInputParameters';
 export * from './sentinelReportInputSourceType';
 export * from './sentinelReportParameters';
 export * from './sentinelReportSourceType';
+export * from './sentinelRule';
+export * from './sentinelRuleSeverity';
+export * from './sentinelRuleUpdate';
+export * from './sentinelRuleUpdateSeverity';
 export * from './sentinelSession';
 export * from './sentinelSessionRole';
 export * from './sentinelTenant';
 export * from './sentinelTenantInput';
+export * from './syncRunResult';
+export * from './tenantSyncResult';
 export * from './updateSentinelUserParams';

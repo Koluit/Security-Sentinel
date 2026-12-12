@@ -16,10 +16,18 @@ import {
   resolvePrebuiltUrls,
 } from "../lib/prebuilt-endpoints";
 import {
+  buildDefaultRules,
+  buildRecommendationsForTenant,
+  evaluateRulesForTenant,
+  normalizeRowToEvent,
+  type SentinelRuleRecord,
+} from "../lib/sync-engine";
+import {
   CreateSentinelReportBody,
   CreateSentinelReportResponse,
   CreateSentinelTenantBody,
   CreateSentinelTenantResponse,
+  DeleteSentinelReportResponse,
   GetSentinelSessionResponse,
   ListSentinelUsersResponse,
   UpdateSentinelUserBody,
@@ -29,13 +37,18 @@ import {
   ListSentinelEventsResponse,
   ListSentinelRecommendationsResponse,
   ListSentinelReportsResponse,
+  ListSentinelRulesResponse,
   ListSentinelTenantsResponse,
   GetSentinelOverviewResponse,
+  SyncSentinelReportResponse,
+  SyncSentinelTenantResponse,
   TestSentinelTenantConnectionResponse,
   UpdateSentinelAlertBody,
   UpdateSentinelAlertResponse,
   UpdateSentinelRecommendationBody,
   UpdateSentinelRecommendationResponse,
+  UpdateSentinelRuleBody,
+  UpdateSentinelRuleResponse,
   UpdateSentinelTenantBody,
   UpdateSentinelTenantResponse,
   PreviewSentinelReportResponse,
@@ -529,6 +542,7 @@ router.get("/sentinel/tenants", async (_req, res): Promise<void> => {
   for (const tenant of await readRecords("tenant")) {
     if (await canAccessTenant(res, stringValue(tenant.id))) tenants.push(publicTenant(tenant));
   }
+  tenants.sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)));
   res.json(ListSentinelTenantsResponse.parse(tenants));
 });
 
@@ -678,6 +692,302 @@ router.post("/sentinel/tenants/:id/test-connection", async (req, res): Promise<v
   res.json(TestSentinelTenantConnectionResponse.parse({ oauth: oauthStatus, rest: restStatus, soap: soapStatus }));
 });
 
+async function ensureTenantRules(tenantId: string): Promise<SentinelRuleRecord[]> {
+  const existing = await readRecords("rule", tenantId);
+  if (existing.length > 0) {
+    return existing as unknown as SentinelRuleRecord[];
+  }
+  const defaults = buildDefaultRules(tenantId);
+  for (const rule of defaults) {
+    await saveRecord("rule", rule.id, tenantId, rule as unknown as Json);
+  }
+  return defaults;
+}
+
+async function fetchLiveRowsForSource(
+  tenant: { recordId: string; data: Json },
+  report: Json,
+  maxRows: number,
+): Promise<Json[]> {
+  const tenantId = stringValue(report.tenantId);
+  const credentials = decrypt(tenant.data.connectionCipher);
+  let token: string | undefined;
+  try {
+    token = await requestAccessToken(tenant.data, tenant.recordId);
+  } catch {
+    // ISU WS-Security / Basic auth fallback when OAuth is unavailable
+  }
+  const params = typeof report.parameters === "object" && report.parameters !== null ? report.parameters as Json : {};
+
+  if (report.sourceType === "prebuilt" && report.endpointKey === "privacy_activity_logging") {
+    if (!token) throw new Error("OAuth credentials are required for Privacy v1 Activity Logging.");
+    const queryUrl = buildPrivacyQueryUrl(stringValue(report.endpointUrl), params, maxRows);
+    const result = await authenticatedRequest(tenant.data, tenant.recordId, queryUrl, {
+      headers: { accept: "application/json" },
+    });
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(`Privacy API returned HTTP ${result.status}`);
+    }
+    const parsed = JSON.parse(result.body) as Json;
+    const rows = Array.isArray(parsed.data)
+      ? parsed.data.filter((item): item is Json => typeof item === "object" && item !== null)
+      : [];
+    return rows.slice(0, maxRows);
+  }
+
+  if (report.sourceType === "prebuilt" && isPrebuiltEndpointKey(report.endpointKey)) {
+    const spec = PREBUILT_ENDPOINTS[report.endpointKey];
+    const hasIsu = Boolean(credentials.isuUsername && credentials.isuPassword);
+    if (!token && !hasIsu) {
+      throw new Error("Configure OAuth or Integration System User credentials before syncing SOAP endpoints.");
+    }
+    const soapEndpoint = stringValue(report.endpointUrl);
+    let result: { status: number; body: string; headers: IncomingHttpHeaders } | undefined;
+    let firstFault = "";
+    if (token) {
+      const envelope = buildPrebuiltSoapEnvelope(report.endpointKey, params);
+      result = await authenticatedRequest(tenant.data, tenant.recordId, soapEndpoint, {
+        method: "POST",
+        headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
+        body: envelope,
+      });
+      if (result.status >= 400) {
+        const m = result.body.match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
+        firstFault = m ? m[1].trim().slice(0, 180) : `HTTP ${result.status}`;
+      }
+    }
+    if ((!result || result.status >= 400) && hasIsu) {
+      const wsseEnvelope = buildPrebuiltSoapEnvelope(report.endpointKey, params, {
+        username: stringValue(credentials.isuUsername),
+        password: stringValue(credentials.isuPassword),
+        tenantId: stringValue(tenant.data.tenantId),
+      });
+      const isuResult = await safeRequest(soapEndpoint, {
+        method: "POST",
+        headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
+        body: wsseEnvelope,
+      });
+      if (isuResult.status >= 200 && isuResult.status < 300) {
+        result = isuResult;
+      } else if (!firstFault) {
+        const m = isuResult.body.match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
+        firstFault = m ? m[1].trim().slice(0, 180) : `HTTP ${isuResult.status}`;
+        result = isuResult;
+      }
+    }
+    if (!result || result.status < 200 || result.status >= 300) {
+      throw new Error(firstFault || `SOAP request returned HTTP ${result?.status ?? 0}`);
+    }
+    return parseSoapResponseRows(result.body, spec.responseItemTag).slice(0, maxRows);
+  }
+
+  // Custom RaaS report
+  const headers: Record<string, string> = { accept: "application/json, application/xml, text/xml" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  else if (credentials.isuUsername && credentials.isuPassword) {
+    headers.authorization = `Basic ${Buffer.from(`${credentials.isuUsername}:${credentials.isuPassword}`).toString("base64")}`;
+  } else {
+    throw new Error("Configure OAuth or Integration System User credentials before syncing.");
+  }
+  const endpoint = new URL(stringValue(report.endpointUrl));
+  for (const [key, value] of Object.entries(params)) {
+    const resolvedValue = value === "last_24_hours" ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() : String(value);
+    endpoint.searchParams.set(key, resolvedValue);
+  }
+  const result = token
+    ? await authenticatedRequest(tenant.data, tenant.recordId, endpoint.toString(), { headers: { accept: "application/json, application/xml, text/xml" } })
+    : await safeRequest(endpoint.toString(), { headers });
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`Report request returned HTTP ${result.status}`);
+  }
+  return parseResponseRows(result.body, String(result.headers["content-type"] ?? "")).slice(0, maxRows);
+}
+
+async function recomputeTenantSecurityState(tenantId: string): Promise<number> {
+  const [rules, events, reports, existingAlerts, existingRecs] = await Promise.all([
+    ensureTenantRules(tenantId),
+    readRecords("event", tenantId),
+    readRecords("report", tenantId),
+    readRecords("alert", tenantId),
+    readRecords("recommendation", tenantId),
+  ]);
+  const generatedAlerts = evaluateRulesForTenant(tenantId, rules, events, reports, existingAlerts);
+  for (const alert of generatedAlerts) {
+    await saveRecord("alert", stringValue(alert.id), tenantId, alert);
+  }
+  const allAlerts = await readRecords("alert", tenantId);
+  const generatedRecs = buildRecommendationsForTenant(tenantId, reports, events, allAlerts, existingRecs);
+  for (const rec of generatedRecs) {
+    await saveRecord("recommendation", stringValue(rec.id), tenantId, rec);
+  }
+  return generatedAlerts.length;
+}
+
+async function runSingleSourceSync(
+  tenant: { recordId: string; data: Json },
+  reportRecordId: string,
+  report: Json,
+): Promise<{ reportId: string; reportName: string; status: string; fetchedRows: number; ingestedEvents: number; error: string | null }> {
+  const tenantId = stringValue(report.tenantId);
+  const reportId = stringValue(report.id);
+  const reportName = stringValue(report.name);
+  const nowIso = new Date().toISOString();
+
+  if (tenant.data.demo === true) {
+    return { reportId, reportName, status: "Demo", fetchedRows: 0, ingestedEvents: 0, error: null };
+  }
+
+  try {
+    const rows = await fetchLiveRowsForSource(tenant, report, 200);
+    let ingested = 0;
+    for (const row of rows) {
+      const normalized = normalizeRowToEvent(tenantId, report, row);
+      await saveRecord("event", stringValue(normalized.id), tenantId, normalized);
+      ingested += 1;
+    }
+    await saveRecord("report", reportRecordId, tenantId, {
+      ...report,
+      lastRunStatus: "Success",
+      lastRunAt: nowIso,
+      lastError: null,
+      rowCount: rows.length,
+    });
+    return { reportId, reportName, status: "Success", fetchedRows: rows.length, ingestedEvents: ingested, error: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sync failed";
+    await saveRecord("report", reportRecordId, tenantId, {
+      ...report,
+      lastRunStatus: "Failed",
+      lastRunAt: nowIso,
+      lastError: message,
+    });
+    return { reportId, reportName, status: "Failed", fetchedRows: 0, ingestedEvents: 0, error: message };
+  }
+}
+
+router.post("/sentinel/tenants/:id/sync", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!(await canAccessTenant(res, id))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(id);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+  const reportRows = await db
+    .select({ id: sentinelRecordsTable.id, data: sentinelRecordsTable.data })
+    .from(sentinelRecordsTable)
+    .where(and(eq(sentinelRecordsTable.kind, "report"), eq(sentinelRecordsTable.tenantId, id)));
+
+  const results = [];
+  for (const row of reportRows) {
+    const run = await runSingleSourceSync(tenant, row.id, row.data);
+    results.push({ ...run, alertsGenerated: 0 });
+  }
+  const alertsGenerated = tenant.data.demo === true ? 0 : await recomputeTenantSecurityState(id);
+  const syncedAt = new Date().toISOString();
+  await saveRecord("tenant", tenant.recordId, id, { ...tenant.data, lastSyncAt: syncedAt });
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, id, `Synced ${results.length} data source(s)`, stringValue(tenant.data.name));
+
+  res.json(SyncSentinelTenantResponse.parse({
+    tenantId: id,
+    syncedAt,
+    sourcesRun: results.length,
+    sourcesSucceeded: results.filter((r) => r.status === "Success").length,
+    sourcesFailed: results.filter((r) => r.status === "Failed").length,
+    ingestedEvents: results.reduce((sum, r) => sum + r.ingestedEvents, 0),
+    alertsGenerated,
+    results,
+  }));
+});
+
+router.post("/sentinel/reports/:id/sync", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const reportRecordId = (await readRecord("report", `report-${id}`)) ? `report-${id}` : id;
+  const report = await readRecord("report", reportRecordId);
+  if (!report) {
+    res.status(404).json({ error: "Data source not found." });
+    return;
+  }
+  const tenantId = stringValue(report.tenantId);
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+  const run = await runSingleSourceSync(tenant, reportRecordId, report);
+  const alertsGenerated = tenant.data.demo === true ? 0 : await recomputeTenantSecurityState(tenantId);
+  await saveRecord("tenant", tenant.recordId, tenantId, { ...tenant.data, lastSyncAt: new Date().toISOString() });
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, tenantId, `Synced data source (${run.status})`, run.reportName);
+  res.json(SyncSentinelReportResponse.parse({ ...run, alertsGenerated }));
+});
+
+router.delete("/sentinel/reports/:id", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const reportRecordId = (await readRecord("report", `report-${id}`)) ? `report-${id}` : id;
+  const report = await readRecord("report", reportRecordId);
+  if (!report) {
+    res.status(404).json({ error: "Data source not found." });
+    return;
+  }
+  const tenantId = stringValue(report.tenantId);
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  await db.delete(sentinelRecordsTable).where(eq(sentinelRecordsTable.id, reportRecordId));
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, tenantId, "Removed a data source", stringValue(report.name));
+  res.json(DeleteSentinelReportResponse.parse({ deleted: true }));
+});
+
+router.get("/sentinel/rules", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const rules = await ensureTenantRules(tenantId);
+  res.json(ListSentinelRulesResponse.parse(rules));
+});
+
+router.patch("/sentinel/rules/:id", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const parsed = UpdateSentinelRuleBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const rule = await readRecord("rule", id);
+  if (!rule) {
+    res.status(404).json({ error: "Detection rule not found." });
+    return;
+  }
+  const tenantId = stringValue(rule.tenantId);
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const updated: Json = { ...rule, ...parsed.data };
+  await saveRecord("rule", id, tenantId, updated);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, tenantId, `Updated detection rule (${updated.enabled ? "enabled" : "disabled"})`, stringValue(updated.name));
+  res.json(UpdateSentinelRuleResponse.parse(updated));
+});
+
 router.get("/sentinel/overview", async (req, res): Promise<void> => {
   await ensureDemoData();
   const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
@@ -685,22 +995,69 @@ router.get("/sentinel/overview", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Tenant access denied." });
     return;
   }
-  const [alerts, events, recommendations] = await Promise.all([
-    readRecords("alert", tenantId), readRecords("event", tenantId), readRecords("recommendation", tenantId),
+  const [alerts, events, recommendations, reports] = await Promise.all([
+    readRecords("alert", tenantId),
+    readRecords("event", tenantId),
+    readRecords("recommendation", tenantId),
+    readRecords("report", tenantId),
   ]);
   const open = alerts.filter((alert) => !["Resolved", "False Positive"].includes(stringValue(alert.status)));
   const severityCounts: Json = {};
   for (const severity of severityNames) severityCounts[severity] = open.filter((alert) => alert.severity === severity).length;
   const score = Math.max(0, 100 - (severityCounts.Critical as number) * 18 - (severityCounts.High as number) * 9 - (severityCounts.Medium as number) * 4);
   const tenant = await getTenantByPublicId(tenantId);
+
+  const realEvents = events.filter((e) => stringValue(e.source) !== "Internal audit trail");
+  const sortedEvents = [...(realEvents.length > 0 ? realEvents : events)]
+    .sort((a, b) => stringValue(b.timestamp).localeCompare(stringValue(a.timestamp)));
+
+  // Compute top risky users from open alerts + real events
+  const sevRank: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1, Info: 0 };
+  const userMap = new Map<string, { alertCount: number; eventCount: number; highestSeverity: string }>();
+  for (const a of open) {
+    const u = stringValue(a.user, "Unknown");
+    const entry = userMap.get(u) ?? { alertCount: 0, eventCount: 0, highestSeverity: "Info" };
+    entry.alertCount += 1;
+    const sev = stringValue(a.severity, "Info");
+    if ((sevRank[sev] ?? 0) > (sevRank[entry.highestSeverity] ?? 0)) entry.highestSeverity = sev;
+    userMap.set(u, entry);
+  }
+  for (const e of realEvents) {
+    const u = stringValue(e.user, "Unknown");
+    const entry = userMap.get(u) ?? { alertCount: 0, eventCount: 0, highestSeverity: "Info" };
+    entry.eventCount += 1;
+    const sev = stringValue(e.severity, "Info");
+    if ((sevRank[sev] ?? 0) > (sevRank[entry.highestSeverity] ?? 0)) entry.highestSeverity = sev;
+    userMap.set(u, entry);
+  }
+  const riskyUsers = [...userMap.entries()]
+    .map(([user, stats]) => ({ user, ...stats }))
+    .sort((a, b) => (b.alertCount * 100 + (sevRank[b.highestSeverity] ?? 0) * 10 + b.eventCount) - (a.alertCount * 100 + (sevRank[a.highestSeverity] ?? 0) * 10 + a.eventCount))
+    .slice(0, 5);
+
+  const succeededSources = reports.filter((r) => stringValue(r.lastRunStatus).toLowerCase() === "success").length;
+  const failedSources = reports.filter((r) => stringValue(r.lastRunStatus).toLowerCase() === "failed").length;
+  const dataSourceHealth = tenant?.data.demo
+    ? "Demo data"
+    : reports.length === 0
+      ? "No data sources"
+      : succeededSources === 0 && failedSources === 0
+        ? "Ready to sync"
+        : failedSources > 0
+          ? `${succeededSources} synced · ${failedSources} need review`
+          : `${succeededSources} of ${reports.length} synced`;
+
   const overview = {
     postureScore: score,
-    postureTrend: 3,
+    postureTrend: 0,
     openAlerts: open.length,
     alertsBySeverity: severityCounts,
-    recentEvents: events.sort((a, b) => stringValue(b.timestamp).localeCompare(stringValue(a.timestamp))).slice(0, 6),
+    recentEvents: sortedEvents.slice(0, 6),
     recommendations: recommendations.slice(0, 3),
-    dataSourceHealth: tenant?.data.demo ? "Demo data" : tenant?.data.connectionConfigured ? "Connection configured" : "Setup required",
+    dataSourceHealth,
+    lastSyncAt: typeof tenant?.data.lastSyncAt === "string" ? tenant.data.lastSyncAt : null,
+    totalEvents: realEvents.length,
+    riskyUsers,
   };
   res.json(GetSentinelOverviewResponse.parse(overview));
 });

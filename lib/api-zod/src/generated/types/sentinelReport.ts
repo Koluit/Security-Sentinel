@@ -21,6 +21,10 @@ export interface SentinelReport {
   category: string;
   schedule: string;
   lastRunStatus: string;
+  /** @nullable */
+  lastRunAt?: string | null;
+  /** @nullable */
+  lastError?: string | null;
   rowCount: number;
   parameters?: SentinelReportParameters;
 }

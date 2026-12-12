@@ -340,3 +340,15 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .dark .prebuilt-op, .dark .source-protocol-note, .dark .derived-url-box code { color: #a0c5a4; }
 .dark .derived-url-box { border-color: #344239; background: #16201c; }
 @media (max-width: 600px) { .source-type-grid, .prebuilt-grid { grid-template-columns: 1fr; } }
+.sync-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 11px 14px; border: 1px solid #d5e2d2; border-radius: 9px; background: #eef4ec; color: #365743; font-size: 11px; }
+.sync-banner span { flex: 1; }
+.dark .sync-banner { border-color: #314738; background: #1d2d23; color: #b7d7bc; }
+.source-card-actions { display: flex; align-items: center; gap: 6px; }
+.spin-icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.rule-row-tunable { flex-wrap: wrap; padding: 14px 0; }
+.rule-tuning { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rule-mini-select { width: auto; min-width: 96px; height: 30px; padding: 0 8px; font-size: 10px; }
+.rule-mini-field { display: inline-flex; align-items: center; gap: 5px; color: #838a80; font-size: 9px; }
+.rule-mini-input { width: 58px; height: 30px; padding: 0 7px; font-size: 10px; }
+.dark .rule-mini-field { color: #9eaca0; }

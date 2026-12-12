@@ -82,7 +82,15 @@ export const GetSentinelOverviewResponse = zod.object({
   "impact": zod.string(),
   "status": zod.string()
 })),
-  "dataSourceHealth": zod.string()
+  "dataSourceHealth": zod.string(),
+  "lastSyncAt": zod.string().nullish(),
+  "totalEvents": zod.number().int().optional(),
+  "riskyUsers": zod.array(zod.object({
+  "user": zod.string(),
+  "alertCount": zod.number().int(),
+  "eventCount": zod.number().int(),
+  "highestSeverity": zod.string()
+})).optional()
 })
 
 
@@ -171,6 +179,30 @@ export const TestSentinelTenantConnectionResponse = zod.object({
 })
 
 
+export const SyncSentinelTenantParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SyncSentinelTenantResponse = zod.object({
+  "tenantId": zod.string(),
+  "syncedAt": zod.string(),
+  "sourcesRun": zod.number().int(),
+  "sourcesSucceeded": zod.number().int(),
+  "sourcesFailed": zod.number().int(),
+  "ingestedEvents": zod.number().int(),
+  "alertsGenerated": zod.number().int(),
+  "results": zod.array(zod.object({
+  "reportId": zod.string(),
+  "reportName": zod.string(),
+  "status": zod.string(),
+  "fetchedRows": zod.number().int(),
+  "ingestedEvents": zod.number().int(),
+  "alertsGenerated": zod.number().int(),
+  "error": zod.string().nullish()
+}))
+})
+
+
 export const ListSentinelReportsQueryParams = zod.object({
   "tenantId": zod.coerce.string()
 })
@@ -187,6 +219,8 @@ export const ListSentinelReportsResponseItem = zod.object({
   "category": zod.string(),
   "schedule": zod.string(),
   "lastRunStatus": zod.string(),
+  "lastRunAt": zod.string().nullish(),
+  "lastError": zod.string().nullish(),
   "rowCount": zod.number().int(),
   "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
@@ -222,6 +256,8 @@ export const CreateSentinelReportResponse = zod.object({
   "category": zod.string(),
   "schedule": zod.string(),
   "lastRunStatus": zod.string(),
+  "lastRunAt": zod.string().nullish(),
+  "lastError": zod.string().nullish(),
   "rowCount": zod.number().int(),
   "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
@@ -235,6 +271,78 @@ export const PreviewSentinelReportResponse = zod.object({
   "operations": zod.array(zod.string()),
   "fields": zod.array(zod.string()),
   "rows": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+
+export const SyncSentinelReportParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SyncSentinelReportResponse = zod.object({
+  "reportId": zod.string(),
+  "reportName": zod.string(),
+  "status": zod.string(),
+  "fetchedRows": zod.number().int(),
+  "ingestedEvents": zod.number().int(),
+  "alertsGenerated": zod.number().int(),
+  "error": zod.string().nullish()
+})
+
+
+export const DeleteSentinelReportParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteSentinelReportResponse = zod.object({
+  "deleted": zod.boolean()
+})
+
+
+export const ListSentinelRulesQueryParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const ListSentinelRulesResponseItem = zod.object({
+  "id": zod.string(),
+  "tenantId": zod.string(),
+  "key": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
+  "source": zod.string(),
+  "enabled": zod.boolean(),
+  "threshold": zod.number().int(),
+  "windowHours": zod.number().int()
+})
+export const ListSentinelRulesResponse = zod.array(ListSentinelRulesResponseItem)
+
+
+export const UpdateSentinelRuleParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+
+
+
+export const UpdateSentinelRuleBody = zod.object({
+  "enabled": zod.boolean().optional(),
+  "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']).optional(),
+  "threshold": zod.number().int().min(1).optional(),
+  "windowHours": zod.number().int().min(1).optional()
+})
+
+export const UpdateSentinelRuleResponse = zod.object({
+  "id": zod.string(),
+  "tenantId": zod.string(),
+  "key": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
+  "source": zod.string(),
+  "enabled": zod.boolean(),
+  "threshold": zod.number().int(),
+  "windowHours": zod.number().int()
 })
 
 

@@ -144,6 +144,21 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConnectionTestResult" }
+  /sentinel/tenants/{id}/sync:
+    post:
+      operationId: syncSentinelTenant
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Full tenant sync result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantSyncResult" }
   /sentinel/reports:
     get:
       operationId: listSentinelReports
@@ -190,6 +205,77 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReportPreview" }
+  /sentinel/reports/{id}/sync:
+    post:
+      operationId: syncSentinelReport
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Single data source sync result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRunResult" }
+  /sentinel/reports/{id}:
+    delete:
+      operationId: deleteSentinelReport
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Data source deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean }
+  /sentinel/rules:
+    get:
+      operationId: listSentinelRules
+      tags: [sentinel]
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detection rules for tenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelRule" }
+  /sentinel/rules/{id}:
+    patch:
+      operationId: updateSentinelRule
+      tags: [sentinel]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelRuleUpdate" }
+      responses:
+        "200":
+          description: Detection rule updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelRule" }
   /sentinel/alerts:
     get:
       operationId: listSentinelAlerts
@@ -338,6 +424,8 @@ components:
         category: { type: string }
         schedule: { type: string }
         lastRunStatus: { type: string }
+        lastRunAt: { type: ["string", "null"] }
+        lastError: { type: ["string", "null"] }
         rowCount: { type: integer }
         parameters: { type: object, additionalProperties: true }
     SentinelReportInput:
@@ -427,6 +515,65 @@ components:
         recentEvents: { type: array, items: { $ref: "#/components/schemas/SentinelEvent" } }
         recommendations: { type: array, items: { $ref: "#/components/schemas/SentinelRecommendation" } }
         dataSourceHealth: { type: string }
+        lastSyncAt: { type: ["string", "null"] }
+        totalEvents: { type: integer }
+        riskyUsers:
+          type: array
+          items: { $ref: "#/components/schemas/RiskyUserSummary" }
+    RiskyUserSummary:
+      type: object
+      required: [user, alertCount, eventCount, highestSeverity]
+      properties:
+        user: { type: string }
+        alertCount: { type: integer }
+        eventCount: { type: integer }
+        highestSeverity: { type: string }
+    SentinelRule:
+      type: object
+      required: [id, tenantId, key, name, description, severity, source, enabled, threshold, windowHours]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        severity: { type: string, enum: [Critical, High, Medium, Low, Info] }
+        source: { type: string }
+        enabled: { type: boolean }
+        threshold: { type: integer }
+        windowHours: { type: integer }
+    SentinelRuleUpdate:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        severity: { type: string, enum: [Critical, High, Medium, Low, Info] }
+        threshold: { type: integer, minimum: 1 }
+        windowHours: { type: integer, minimum: 1 }
+    SyncRunResult:
+      type: object
+      required: [reportId, reportName, status, fetchedRows, ingestedEvents, alertsGenerated]
+      properties:
+        reportId: { type: string }
+        reportName: { type: string }
+        status: { type: string }
+        fetchedRows: { type: integer }
+        ingestedEvents: { type: integer }
+        alertsGenerated: { type: integer }
+        error: { type: ["string", "null"] }
+    TenantSyncResult:
+      type: object
+      required: [tenantId, syncedAt, sourcesRun, sourcesSucceeded, sourcesFailed, ingestedEvents, alertsGenerated, results]
+      properties:
+        tenantId: { type: string }
+        syncedAt: { type: string }
+        sourcesRun: { type: integer }
+        sourcesSucceeded: { type: integer }
+        sourcesFailed: { type: integer }
+        ingestedEvents: { type: integer }
+        alertsGenerated: { type: integer }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/SyncRunResult" }
     SentinelSession:
       type: object
       required: [userId, role]

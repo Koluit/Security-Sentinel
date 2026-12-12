@@ -21,12 +21,14 @@ import type {
 
 import type {
   ConnectionTestResult,
+  DeleteSentinelReport200,
   GetSentinelOverviewParams,
   HealthStatus,
   ListSentinelAlertsParams,
   ListSentinelEventsParams,
   ListSentinelRecommendationsParams,
   ListSentinelReportsParams,
+  ListSentinelRulesParams,
   ReportPreview,
   SentinelAlert,
   SentinelAlertUpdate,
@@ -38,9 +40,13 @@ import type {
   SentinelRecommendationUpdate,
   SentinelReport,
   SentinelReportInput,
+  SentinelRule,
+  SentinelRuleUpdate,
   SentinelSession,
   SentinelTenant,
   SentinelTenantInput,
+  SyncRunResult,
+  TenantSyncResult,
   UpdateSentinelUserParams
 } from './api.schemas';
 
@@ -769,6 +775,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getTestSentinelTenantConnectionMutationOptions(options));
     }
 
+export const getSyncSentinelTenantUrl = (id: string,) => {
+
+
+
+
+  return `/api/sentinel/tenants/${id}/sync`
+}
+
+export const syncSentinelTenant = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TenantSyncResult> => {
+
+  return customFetch<TenantSyncResult>(getSyncSentinelTenantUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncSentinelTenantMutationKey = () => ['syncSentinelTenant'] as const;
+
+export const getSyncSentinelTenantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSentinelTenant>>, TError,SyncSentinelTenantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncSentinelTenant>>, TError,SyncSentinelTenantMutationVariables, TContext> => {
+
+const mutationKey = getSyncSentinelTenantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncSentinelTenant>>, SyncSentinelTenantMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  syncSentinelTenant(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncSentinelTenantMutationResult = NonNullable<Awaited<ReturnType<typeof syncSentinelTenant>>>
+
+    export type SyncSentinelTenantMutationError = ErrorType<unknown>
+    export type SyncSentinelTenantMutationVariables = {id: string}
+
+    export const useSyncSentinelTenant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSentinelTenant>>, TError,SyncSentinelTenantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof syncSentinelTenant>>,
+        TError,
+        SyncSentinelTenantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncSentinelTenantMutationOptions(options));
+    }
+
 export const getListSentinelReportsUrl = (params: ListSentinelReportsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -995,6 +1069,303 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getPreviewSentinelReportMutationOptions(options));
+    }
+
+export const getSyncSentinelReportUrl = (id: string,) => {
+
+
+
+
+  return `/api/sentinel/reports/${id}/sync`
+}
+
+export const syncSentinelReport = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SyncRunResult> => {
+
+  return customFetch<SyncRunResult>(getSyncSentinelReportUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncSentinelReportMutationKey = () => ['syncSentinelReport'] as const;
+
+export const getSyncSentinelReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSentinelReport>>, TError,SyncSentinelReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncSentinelReport>>, TError,SyncSentinelReportMutationVariables, TContext> => {
+
+const mutationKey = getSyncSentinelReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncSentinelReport>>, SyncSentinelReportMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  syncSentinelReport(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncSentinelReportMutationResult = NonNullable<Awaited<ReturnType<typeof syncSentinelReport>>>
+
+    export type SyncSentinelReportMutationError = ErrorType<unknown>
+    export type SyncSentinelReportMutationVariables = {id: string}
+
+    export const useSyncSentinelReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSentinelReport>>, TError,SyncSentinelReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof syncSentinelReport>>,
+        TError,
+        SyncSentinelReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncSentinelReportMutationOptions(options));
+    }
+
+export const getDeleteSentinelReportUrl = (id: string,) => {
+
+
+
+
+  return `/api/sentinel/reports/${id}`
+}
+
+export const deleteSentinelReport = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<DeleteSentinelReport200> => {
+
+  return customFetch<DeleteSentinelReport200>(getDeleteSentinelReportUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSentinelReportMutationKey = () => ['deleteSentinelReport'] as const;
+
+export const getDeleteSentinelReportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelReport>>, TError,DeleteSentinelReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelReport>>, TError,DeleteSentinelReportMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSentinelReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSentinelReport>>, DeleteSentinelReportMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteSentinelReport(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSentinelReportMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSentinelReport>>>
+
+    export type DeleteSentinelReportMutationError = ErrorType<unknown>
+    export type DeleteSentinelReportMutationVariables = {id: string}
+
+    export const useDeleteSentinelReport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelReport>>, TError,DeleteSentinelReportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSentinelReport>>,
+        TError,
+        DeleteSentinelReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSentinelReportMutationOptions(options));
+    }
+
+export const getListSentinelRulesUrl = (params: ListSentinelRulesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/rules?${stringifiedParams}` : `/api/sentinel/rules`
+}
+
+export const listSentinelRules = async (params: ListSentinelRulesParams, options?: Parameters<typeof customFetch>[1]): Promise<SentinelRule[]> => {
+
+  return customFetch<SentinelRule[]>(getListSentinelRulesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSentinelRulesQueryKey = (params?: ListSentinelRulesParams,) => {
+    return [
+    `/api/sentinel/rules`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSentinelRulesQueryOptions = <TData = Awaited<ReturnType<typeof listSentinelRules>>, TError = ErrorType<unknown>>(params: ListSentinelRulesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSentinelRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSentinelRulesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSentinelRules>>> = ({ signal }) => listSentinelRules(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSentinelRules>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSentinelRulesQueryResult = NonNullable<Awaited<ReturnType<typeof listSentinelRules>>>
+export type ListSentinelRulesQueryError = ErrorType<unknown>
+
+
+
+export function useListSentinelRules<TData = Awaited<ReturnType<typeof listSentinelRules>>, TError = ErrorType<unknown>>(
+ params: ListSentinelRulesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSentinelRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSentinelRulesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateSentinelRuleUrl = (id: string,) => {
+
+
+
+
+  return `/api/sentinel/rules/${id}`
+}
+
+export const updateSentinelRule = async (id: string,
+    sentinelRuleUpdate: SentinelRuleUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SentinelRule> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelRule>(getUpdateSentinelRuleUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelRuleUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateSentinelRuleMutationKey = () => ['updateSentinelRule'] as const;
+
+export const getUpdateSentinelRuleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSentinelRule>>, TError,UpdateSentinelRuleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSentinelRule>>, TError,UpdateSentinelRuleMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSentinelRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSentinelRule>>, UpdateSentinelRuleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateSentinelRule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSentinelRuleMutationResult = NonNullable<Awaited<ReturnType<typeof updateSentinelRule>>>
+    export type UpdateSentinelRuleMutationBody = BodyType<SentinelRuleUpdate>
+    export type UpdateSentinelRuleMutationError = ErrorType<unknown>
+    export type UpdateSentinelRuleMutationVariables = {id: string;data: BodyType<SentinelRuleUpdate>}
+
+    export const useUpdateSentinelRule = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSentinelRule>>, TError,UpdateSentinelRuleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSentinelRule>>,
+        TError,
+        UpdateSentinelRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSentinelRuleMutationOptions(options));
     }
 
 export const getListSentinelAlertsUrl = (params: ListSentinelAlertsParams,) => {
