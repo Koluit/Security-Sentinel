@@ -440,6 +440,51 @@ export interface SentinelSlackDeliveryResult {
   error?: string | null;
 }
 
+export type SentinelSlackDeliveryLogTrigger = typeof SentinelSlackDeliveryLogTrigger[keyof typeof SentinelSlackDeliveryLogTrigger];
+
+
+export const SentinelSlackDeliveryLogTrigger = {
+  automatic: 'automatic',
+  manual: 'manual',
+} as const;
+
+export type SentinelSlackDeliveryLogTargetType = typeof SentinelSlackDeliveryLogTargetType[keyof typeof SentinelSlackDeliveryLogTargetType];
+
+
+export const SentinelSlackDeliveryLogTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export type SentinelSlackDeliveryLogStatus = typeof SentinelSlackDeliveryLogStatus[keyof typeof SentinelSlackDeliveryLogStatus];
+
+
+export const SentinelSlackDeliveryLogStatus = {
+  sent: 'sent',
+  failed: 'failed',
+} as const;
+
+export interface SentinelSlackDeliveryLog {
+  id: string;
+  alertId: string;
+  tenantId: string;
+  trigger: SentinelSlackDeliveryLogTrigger;
+  targetType: SentinelSlackDeliveryLogTargetType;
+  target: string;
+  /** @nullable */
+  resolvedChannel?: string | null;
+  status: SentinelSlackDeliveryLogStatus;
+  /** @nullable */
+  sentBy?: string | null;
+  /** @nullable */
+  note?: string | null;
+  /** @nullable */
+  messageTs?: string | null;
+  /** @nullable */
+  error?: string | null;
+  sentAt: string;
+}
+
 export type UpdateSentinelUserParams = {
 userId: string;
 };

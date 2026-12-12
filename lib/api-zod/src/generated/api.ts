@@ -394,6 +394,31 @@ export const UpdateSentinelAlertResponse = zod.object({
 
 
 /**
+ * @summary List recent Slack delivery attempts for an alert
+ */
+export const ListSentinelAlertSlackDeliveriesParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ListSentinelAlertSlackDeliveriesResponseItem = zod.object({
+  "id": zod.string(),
+  "alertId": zod.string(),
+  "tenantId": zod.string(),
+  "trigger": zod.enum(['automatic', 'manual']),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string(),
+  "resolvedChannel": zod.string().nullish(),
+  "status": zod.enum(['sent', 'failed']),
+  "sentBy": zod.string().nullish(),
+  "note": zod.string().nullish(),
+  "messageTs": zod.string().nullish(),
+  "error": zod.string().nullish(),
+  "sentAt": zod.string()
+})
+export const ListSentinelAlertSlackDeliveriesResponse = zod.array(ListSentinelAlertSlackDeliveriesResponseItem)
+
+
+/**
  * @summary Dispatch a single alert to Slack
  */
 export const SendSentinelAlertToSlackParams = zod.object({

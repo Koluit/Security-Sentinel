@@ -46,6 +46,7 @@ import {
   UpdateSentinelUserQueryParams,
   UpdateSentinelUserResponse,
   ListSentinelAlertsResponse,
+  ListSentinelAlertSlackDeliveriesResponse,
   ListSentinelEventsResponse,
   ListSentinelRecommendationsResponse,
   ListSentinelReportsResponse,
@@ -891,6 +892,58 @@ function toSlackAlertPayload(alert: Json): SlackAlertPayload {
   };
 }
 
+type SlackDeliveryTrigger = "automatic" | "manual";
+
+async function recordSlackDelivery(entry: {
+  alertId: string;
+  tenantId: string;
+  trigger: SlackDeliveryTrigger;
+  targetType: SlackTargetType;
+  target: string;
+  resolvedChannel: string | null;
+  status: "sent" | "failed";
+  sentBy: string | null;
+  note: string | null;
+  messageTs: string | null;
+  error: string | null;
+}): Promise<void> {
+  const id = `sdel-${randomUUID()}`;
+  const sentAt = new Date().toISOString();
+  await saveRecord("slack_delivery", id, entry.tenantId, {
+    id,
+    alertId: entry.alertId,
+    tenantId: entry.tenantId,
+    trigger: entry.trigger,
+    targetType: entry.targetType,
+    target: entry.target,
+    resolvedChannel: entry.resolvedChannel,
+    status: entry.status,
+    sentBy: entry.sentBy,
+    note: entry.note,
+    messageTs: entry.messageTs,
+    error: entry.error,
+    sentAt,
+  });
+}
+
+function publicSlackDelivery(record: Json) {
+  return {
+    id: stringValue(record.id),
+    alertId: stringValue(record.alertId),
+    tenantId: stringValue(record.tenantId),
+    trigger: (record.trigger === "automatic" ? "automatic" : "manual") as SlackDeliveryTrigger,
+    targetType: (record.targetType === "user" ? "user" : "channel") as SlackTargetType,
+    target: stringValue(record.target),
+    resolvedChannel: typeof record.resolvedChannel === "string" ? record.resolvedChannel : null,
+    status: (record.status === "sent" ? "sent" : "failed") as "sent" | "failed",
+    sentBy: typeof record.sentBy === "string" ? record.sentBy : null,
+    note: typeof record.note === "string" && record.note.trim().length > 0 ? record.note : null,
+    messageTs: typeof record.messageTs === "string" ? record.messageTs : null,
+    error: typeof record.error === "string" ? record.error : null,
+    sentAt: stringValue(record.sentAt),
+  };
+}
+
 async function notifySlackForNewAlerts(tenantId: string, newAlerts: Json[]): Promise<void> {
   if (newAlerts.length === 0) return;
   try {
@@ -919,6 +972,19 @@ async function notifySlackForNewAlerts(tenantId: string, newAlerts: Json[]): Pro
         targetType,
         target,
         alert: toSlackAlertPayload(alert),
+      });
+      await recordSlackDelivery({
+        alertId: stringValue(alert.id),
+        tenantId,
+        trigger: "automatic",
+        targetType: outcome.targetType,
+        target: outcome.target,
+        resolvedChannel: outcome.resolvedChannel,
+        status: outcome.ok ? "sent" : "failed",
+        sentBy: null,
+        note: null,
+        messageTs: outcome.messageTs,
+        error: outcome.error,
       });
       if (outcome.ok) sent += 1;
       else failed += 1;
@@ -1515,6 +1581,27 @@ router.patch("/sentinel/alerts/:id", async (req, res): Promise<void> => {
   res.json(UpdateSentinelAlertResponse.parse(updated));
 });
 
+router.get("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const alert = await readRecord("alert", id) ?? await readRecord("alert", `alert-${id}`);
+  if (!alert || !(await canAccessTenant(res, stringValue(alert.tenantId)))) {
+    res.status(404).json({ error: "Alert not found." });
+    return;
+  }
+  const tenantId = stringValue(alert.tenantId);
+  const canonicalAlertId = stringValue(alert.id, id);
+  const deliveries = (await readRecords("slack_delivery", tenantId))
+    .filter((entry) => {
+      const entryAlertId = stringValue(entry.alertId);
+      return entryAlertId === canonicalAlertId || entryAlertId === id;
+    })
+    .sort((a, b) => stringValue(b.sentAt).localeCompare(stringValue(a.sentAt)))
+    .slice(0, 25)
+    .map(publicSlackDelivery);
+  res.json(ListSentinelAlertSlackDeliveriesResponse.parse(deliveries));
+});
+
 router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
   if (!requireRole(res, ["Admin", "Analyst"])) return;
   await ensureDemoData();
@@ -1567,6 +1654,20 @@ router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
     alert: toSlackAlertPayload(alert),
     note: parsed.data.note,
     sentBy: user.id,
+  });
+
+  await recordSlackDelivery({
+    alertId: stringValue(alert.id, id),
+    tenantId,
+    trigger: "manual",
+    targetType: outcome.targetType,
+    target: outcome.target,
+    resolvedChannel: outcome.resolvedChannel,
+    status: outcome.ok ? "sent" : "failed",
+    sentBy: user.id,
+    note: parsed.data.note?.trim() || null,
+    messageTs: outcome.messageTs,
+    error: outcome.error,
   });
 
   await addAudit(

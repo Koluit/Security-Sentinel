@@ -1,21 +1,37 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
   getGetSentinelSlackIntegrationQueryKey,
+  getListSentinelAlertSlackDeliveriesQueryKey,
   useGetSentinelSlackIntegration,
+  useListSentinelAlertSlackDeliveries,
   useSendSentinelAlertToSlack,
+  type SentinelSlackDeliveryLog,
 } from "@workspace/api-client-react";
 import {
   ArrowUpRight,
   CheckCircle2,
   Hash,
   MessageSquare,
+  RotateCcw,
   Send,
   User,
   XCircle,
 } from "lucide-react";
 
 type SlackTargetType = "channel" | "user";
+
+function formatDeliveryTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso || "Unknown";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function AlertSlackSection({
   alertId,
@@ -26,6 +42,7 @@ export default function AlertSlackSection({
   tenantId: string;
   canSend: boolean;
 }) {
+  const qc = useQueryClient();
   const slackQuery = useGetSentinelSlackIntegration(
     { tenantId },
     {
@@ -35,6 +52,12 @@ export default function AlertSlackSection({
       },
     },
   );
+  const deliveriesQuery = useListSentinelAlertSlackDeliveries(alertId, {
+    query: {
+      enabled: !!alertId,
+      queryKey: getListSentinelAlertSlackDeliveriesQueryKey(alertId),
+    },
+  });
   const dispatch = useSendSentinelAlertToSlack();
 
   const [expanded, setExpanded] = useState(false);
@@ -43,11 +66,21 @@ export default function AlertSlackSection({
   const [overrideTarget, setOverrideTarget] = useState("");
   const [note, setNote] = useState("");
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  if (!canSend) return null;
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const config = slackQuery.data;
   const configured = Boolean(config?.configured);
+  const deliveries = deliveriesQuery.data ?? [];
+
+  if (!canSend && !deliveriesQuery.isLoading && deliveries.length === 0) {
+    return null;
+  }
+
+  function invalidateDeliveries() {
+    void qc.invalidateQueries({
+      queryKey: getListSentinelAlertSlackDeliveriesQueryKey(alertId),
+    });
+  }
 
   function handleSend() {
     setResult(null);
@@ -74,22 +107,54 @@ export default function AlertSlackSection({
         onSuccess: (res) => {
           setResult({ ok: res.ok, message: res.message });
           if (res.ok) setNote("");
+          invalidateDeliveries();
         },
         onError: (err: unknown) => {
           setResult({
             ok: false,
             message: err instanceof Error && err.message ? err.message : "Could not send alert to Slack.",
           });
+          invalidateDeliveries();
+        },
+      },
+    );
+  }
+
+  function handleRetry(delivery: SentinelSlackDeliveryLog) {
+    setResult(null);
+    setRetryingId(delivery.id);
+    dispatch.mutate(
+      {
+        id: alertId,
+        data: {
+          targetType: delivery.targetType,
+          target: delivery.target,
+          ...(delivery.note ? { note: delivery.note } : {}),
+        },
+      },
+      {
+        onSuccess: (res) => {
+          setResult({ ok: res.ok, message: res.message });
+          setRetryingId(null);
+          invalidateDeliveries();
+        },
+        onError: (err: unknown) => {
+          setResult({
+            ok: false,
+            message: err instanceof Error && err.message ? err.message : "Could not retry Slack delivery.",
+          });
+          setRetryingId(null);
+          invalidateDeliveries();
         },
       },
     );
   }
 
   return (
-    <div className="drawer-section slack-drawer-section">
+    <div className="drawer-section slack-drawer-section" data-testid="alert-slack-section">
       <div className="slack-drawer-header">
         <span className="eyebrow">SLACK DISPATCH</span>
-        {configured && (
+        {canSend && configured && (
           <button
             type="button"
             className="button button-secondary button-small"
@@ -104,11 +169,11 @@ export default function AlertSlackSection({
         )}
       </div>
 
-      {slackQuery.isLoading && (
+      {canSend && slackQuery.isLoading && (
         <div className="slack-drawer-hint">Checking Slack integration…</div>
       )}
 
-      {!slackQuery.isLoading && !configured && (
+      {canSend && !slackQuery.isLoading && !configured && (
         <div className="slack-unconfigured-box" data-testid="slack-unconfigured-prompt">
           <div>
             <strong>Slack is not configured for this tenant</strong>
@@ -120,7 +185,7 @@ export default function AlertSlackSection({
         </div>
       )}
 
-      {configured && expanded && (
+      {canSend && configured && expanded && (
         <div className="slack-dispatch-box">
           <div className="slack-destination-choice">
             <label className="slack-radio-row">
@@ -194,17 +259,6 @@ export default function AlertSlackSection({
             />
           </label>
 
-          {result && (
-            <div
-              className={`slack-feedback ${result.ok ? "slack-feedback-ok" : "slack-feedback-err"}`}
-              role="status"
-              data-testid="slack-dispatch-feedback"
-            >
-              {result.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-              <span>{result.message}</span>
-            </div>
-          )}
-
           <div className="slack-dispatch-actions">
             <button
               type="button"
@@ -213,9 +267,95 @@ export default function AlertSlackSection({
               disabled={dispatch.isPending}
               onClick={handleSend}
             >
-              <Send size={13} /> {dispatch.isPending ? "Sending…" : "Send to Slack"}
+              <Send size={13} /> {dispatch.isPending && !retryingId ? "Sending…" : "Send to Slack"}
             </button>
           </div>
+        </div>
+      )}
+
+      {result && (
+        <div
+          className={`slack-feedback ${result.ok ? "slack-feedback-ok" : "slack-feedback-err"}`}
+          role="status"
+          data-testid="slack-dispatch-feedback"
+        >
+          {result.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+          <span>{result.message}</span>
+        </div>
+      )}
+
+      {(deliveriesQuery.isLoading || deliveries.length > 0 || (canSend && configured)) && (
+        <div className="slack-history-block" data-testid="slack-delivery-history">
+          <div className="slack-history-heading">
+            <span>RECENT DELIVERIES</span>
+            {deliveries.length > 0 && (
+              <span className="mono slack-history-count">{deliveries.length}</span>
+            )}
+          </div>
+
+          {deliveriesQuery.isLoading && (
+            <div className="slack-drawer-hint">Loading delivery history…</div>
+          )}
+
+          {!deliveriesQuery.isLoading && deliveries.length === 0 && (
+            <div className="slack-drawer-hint" data-testid="slack-delivery-empty">
+              No Slack deliveries recorded for this alert yet.
+            </div>
+          )}
+
+          {!deliveriesQuery.isLoading && deliveries.length > 0 && (
+            <ul className="slack-history-list">
+              {deliveries.map((delivery) => {
+                const isSent = delivery.status === "sent";
+                const isRetrying = retryingId === delivery.id && dispatch.isPending;
+                return (
+                  <li
+                    key={delivery.id}
+                    className={`slack-history-item ${isSent ? "slack-history-sent" : "slack-history-failed"}`}
+                    data-testid={`slack-delivery-item-${delivery.id}`}
+                  >
+                    <div className="slack-history-row">
+                      <span
+                        className={`slack-history-status ${isSent ? "slack-status-sent" : "slack-status-failed"}`}
+                      >
+                        {isSent ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                        {isSent ? "Sent" : "Failed"}
+                      </span>
+                      <span className="slack-history-trigger">
+                        {delivery.trigger === "automatic" ? "Auto" : "Manual"}
+                      </span>
+                      <span className="slack-history-target mono" title={delivery.target}>
+                        {delivery.targetType === "user" ? <User size={11} /> : <Hash size={11} />}
+                        {delivery.target}
+                      </span>
+                      <span className="slack-history-time mono" title={delivery.sentAt}>
+                        {formatDeliveryTime(delivery.sentAt)}
+                      </span>
+                    </div>
+
+                    {!isSent && (
+                      <div className="slack-history-error-row">
+                        <span className="slack-history-error" data-testid="slack-delivery-error">
+                          {delivery.error || "Slack delivery failed."}
+                        </span>
+                        {canSend && configured && (
+                          <button
+                            type="button"
+                            className="button button-secondary button-small slack-retry-button"
+                            data-testid={`button-retry-slack-delivery-${delivery.id}`}
+                            disabled={dispatch.isPending}
+                            onClick={() => handleRetry(delivery)}
+                          >
+                            <RotateCcw size={11} /> {isRetrying ? "Retrying…" : "Retry"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </div>

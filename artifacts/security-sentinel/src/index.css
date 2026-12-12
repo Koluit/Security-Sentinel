@@ -409,6 +409,22 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .slack-override-fields { display: grid; gap: 8px; }
 .slack-note-label { margin-top: 2px; }
 .slack-dispatch-actions { display: flex; justify-content: flex-end; }
+.slack-history-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ebe8dd; }
+.slack-history-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: #8b9187; font-size: 9px; font-weight: 600; letter-spacing: .07em; }
+.slack-history-count { color: #5b6a60; }
+.slack-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.slack-history-item { padding: 8px 10px; border: 1px solid #e6e3d7; border-radius: 7px; background: #faf9f2; display: grid; gap: 6px; }
+.slack-history-failed { border-color: #e8cbc3; background: #fdf6f4; }
+.slack-history-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 10px; }
+.slack-history-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 9px; padding: 2px 6px; border-radius: 999px; }
+.slack-status-sent { background: #e6f2e8; color: #2a5c3f; }
+.slack-status-failed { background: #f8e4df; color: #963c33; }
+.slack-history-trigger { font-size: 9px; font-weight: 500; color: #6c756c; padding: 1px 6px; border-radius: 999px; border: 1px solid #dfdcd0; background: #fffefa; }
+.slack-history-target { display: inline-flex; align-items: center; gap: 3px; color: #36453c; font-size: 10px; font-weight: 500; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slack-history-time { margin-left: auto; color: #858b82; font-size: 9px; white-space: nowrap; }
+.slack-history-error-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.slack-history-error { color: #963c33; font-size: 9px; line-height: 1.45; }
+.slack-retry-button { flex: 0 0 auto; height: 24px; padding: 0 8px; font-size: 9px; }
 .dark .segmented-control { border-color: #344239; background: #16201c; }
 .dark .segmented-option { color: #9aa99d; }
 .dark .segmented-active { color: #dce8dc; background: #26382e; }
@@ -418,4 +434,12 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .dark .slack-scope-row code, .dark .inline-hint { color: #9ec8a4; }
 .dark .slack-feedback-ok { border-color: #2f543c; background: #1a2f22; color: #a7dbb1; }
 .dark .slack-feedback-err, .dark .slack-side-error { border-color: #5b3430; background: #2f1c1a; color: #f09d93; }
-.dark .slack-dispatch-box { border-color: #303c35; }
+.dark .slack-dispatch-box, .dark .slack-history-block { border-color: #303c35; }
+.dark .slack-history-item { border-color: #2f3d35; background: #1a251f; }
+.dark .slack-history-failed { border-color: #5b3430; background: #2a1b19; }
+.dark .slack-status-sent { background: #1c3526; color: #9fd8aa; }
+.dark .slack-status-failed { background: #41221f; color: #f09d93; }
+.dark .slack-history-trigger { border-color: #34433a; background: #223028; color: #a7b5a9; }
+.dark .slack-history-target { color: #dce8dc; }
+.dark .slack-history-time, .dark .slack-history-heading { color: #94a396; }
+.dark .slack-history-error { color: #f09d93; }

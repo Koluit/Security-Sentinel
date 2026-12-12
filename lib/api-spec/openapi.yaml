@@ -314,6 +314,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelAlert" }
   /sentinel/alerts/{id}/slack:
+    get:
+      operationId: listSentinelAlertSlackDeliveries
+      tags: [sentinel]
+      summary: List recent Slack delivery attempts for an alert
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Recent Slack delivery log entries for the alert
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelSlackDeliveryLog" }
     post:
       operationId: sendSentinelAlertToSlack
       tags: [sentinel]
@@ -734,4 +751,21 @@ components:
         messageTs: { type: ["string", "null"] }
         message: { type: string }
         error: { type: ["string", "null"] }
+    SentinelSlackDeliveryLog:
+      type: object
+      required: [id, alertId, tenantId, trigger, targetType, target, status, sentAt]
+      properties:
+        id: { type: string }
+        alertId: { type: string }
+        tenantId: { type: string }
+        trigger: { type: string, enum: [automatic, manual] }
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string }
+        resolvedChannel: { type: ["string", "null"] }
+        status: { type: string, enum: [sent, failed] }
+        sentBy: { type: ["string", "null"] }
+        note: { type: ["string", "null"] }
+        messageTs: { type: ["string", "null"] }
+        error: { type: ["string", "null"] }
+        sentAt: { type: string }
 
