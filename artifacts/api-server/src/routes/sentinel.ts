@@ -99,6 +99,12 @@ async function readRecord(kind: string, id: string): Promise<Json | undefined> {
   return row?.data;
 }
 
+async function deleteRecord(kind: string, id: string): Promise<void> {
+  await db
+    .delete(sentinelRecordsTable)
+    .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)));
+}
+
 function stringValue(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
@@ -935,8 +941,11 @@ router.post("/sentinel/reports/:id/sync", async (req, res): Promise<void> => {
 router.delete("/sentinel/reports/:id", async (req, res): Promise<void> => {
   if (!requireRole(res, ["Admin", "Analyst"])) return;
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const reportRecordId = (await readRecord("report", `report-${id}`)) ? `report-${id}` : id;
-  const report = await readRecord("report", reportRecordId);
+  await ensureDemoData();
+  const prefixedId = `report-${id}`;
+  const prefixedReport = await readRecord("report", prefixedId);
+  const reportRecordId = prefixedReport ? prefixedId : id;
+  const report = prefixedReport ?? await readRecord("report", id);
   if (!report) {
     res.status(404).json({ error: "Data source not found." });
     return;
@@ -946,9 +955,9 @@ router.delete("/sentinel/reports/:id", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Tenant access denied." });
     return;
   }
-  await db.delete(sentinelRecordsTable).where(eq(sentinelRecordsTable.id, reportRecordId));
+  await deleteRecord("report", reportRecordId);
   const user = res.locals.sentinelUser as { id: string };
-  await addAudit(user.id, tenantId, "Removed a data source", stringValue(report.name));
+  await addAudit(user.id, tenantId, "Deleted a data source", stringValue(report.name));
   res.json(DeleteSentinelReportResponse.parse({ deleted: true }));
 });
 
