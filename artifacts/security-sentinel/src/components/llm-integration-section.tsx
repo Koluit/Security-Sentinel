@@ -58,10 +58,6 @@ const PROVIDER_META: Record<
   },
 };
 
-const ALL_PRESET_MODELS = new Set(
-  Object.values(PROVIDER_META).flatMap((meta) => meta.presets),
-);
-
 const SECURITY_GUARANTEES = [
   {
     title: "AES-256-GCM encryption",
@@ -144,12 +140,11 @@ export default function LlmIntegrationSection({
     setProvider(nextProvider);
     setFormError("");
     setTestResult(null);
-    if (!model.trim() || ALL_PRESET_MODELS.has(model.trim())) {
-      setModel(PROVIDER_META[nextProvider].defaultModel);
-    }
+    setModel(PROVIDER_META[nextProvider].defaultModel);
   }
 
   const activeMeta = PROVIDER_META[provider];
+  const modelOptions = activeMeta.presets.includes(model) ? activeMeta.presets : [model, ...activeMeta.presets];
   const hasKeyForSelectedProvider = Boolean(config?.hasApiKey && config.provider === provider);
   const savedProviderLabel = config?.configured ? PROVIDER_META[config.provider]?.label ?? config.provider : "—";
 
@@ -351,31 +346,22 @@ export default function LlmIntegrationSection({
             </div>
 
             <label className="field-label">
-              Model identifier
-              <input
+              Model
+              <select
                 className="form-input mono"
                 disabled={!isAdmin}
-                data-testid="input-llm-model"
+                data-testid="select-llm-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={activeMeta.defaultModel}
-              />
-              <div className="model-presets" role="group" aria-label="Recommended models">
-                {activeMeta.presets.map((preset, idx) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={!isAdmin}
-                    data-testid={`button-llm-model-preset-${preset}`}
-                    className={`model-preset-chip ${model.trim() === preset ? "model-preset-active" : ""}`}
-                    onClick={() => setModel(preset)}
-                  >
-                    {preset}{idx === 0 ? " · default" : ""}
-                  </button>
+              >
+                {modelOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {option}{option === activeMeta.defaultModel ? " (default)" : ""}
+                  </option>
                 ))}
-              </div>
+              </select>
               <span className="field-help">
-                Choose a current {activeMeta.label} model above or enter any compatible model ID.
+                Select which {activeMeta.label} model Sentinel uses for AI features on this tenant.
               </span>
             </label>
 
