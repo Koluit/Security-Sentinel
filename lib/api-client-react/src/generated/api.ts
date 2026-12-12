@@ -28,6 +28,7 @@ import type {
   DeleteSentinelSlackIntegrationParams,
   GetSentinelLlmIntegrationParams,
   GetSentinelOverviewParams,
+  GetSentinelOverviewPreferencesParams,
   GetSentinelSlackIntegrationParams,
   HealthStatus,
   ListSentinelAlertsParams,
@@ -47,6 +48,8 @@ import type {
   SentinelLlmTestInput,
   SentinelLlmTestResult,
   SentinelOverview,
+  SentinelOverviewPreferences,
+  SentinelOverviewPreferencesInput,
   SentinelRecommendation,
   SentinelRecommendationUpdate,
   SentinelReport,
@@ -63,6 +66,7 @@ import type {
   SentinelTenantInput,
   SyncRunResult,
   TenantSyncResult,
+  UpdateSentinelOverviewPreferencesParams,
   UpdateSentinelUserParams
 } from './api.schemas';
 
@@ -486,6 +490,186 @@ export function useGetSentinelOverview<TData = Awaited<ReturnType<typeof getSent
 
 
 
+
+export const getGetSentinelOverviewPreferencesUrl = (params: GetSentinelOverviewPreferencesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/overview/preferences?${stringifiedParams}` : `/api/sentinel/overview/preferences`
+}
+
+/**
+ * @summary Get current user's Overview customization preferences for a tenant
+ */
+export const getSentinelOverviewPreferences = async (params: GetSentinelOverviewPreferencesParams, options?: Parameters<typeof customFetch>[1]): Promise<SentinelOverviewPreferences> => {
+
+  return customFetch<SentinelOverviewPreferences>(getGetSentinelOverviewPreferencesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSentinelOverviewPreferencesQueryKey = (params?: GetSentinelOverviewPreferencesParams,) => {
+    return [
+    `/api/sentinel/overview/preferences`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSentinelOverviewPreferencesQueryOptions = <TData = Awaited<ReturnType<typeof getSentinelOverviewPreferences>>, TError = ErrorType<unknown>>(params: GetSentinelOverviewPreferencesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelOverviewPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSentinelOverviewPreferencesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSentinelOverviewPreferences>>> = ({ signal }) => getSentinelOverviewPreferences(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSentinelOverviewPreferences>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSentinelOverviewPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getSentinelOverviewPreferences>>>
+export type GetSentinelOverviewPreferencesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get current user's Overview customization preferences for a tenant
+ */
+
+export function useGetSentinelOverviewPreferences<TData = Awaited<ReturnType<typeof getSentinelOverviewPreferences>>, TError = ErrorType<unknown>>(
+ params: GetSentinelOverviewPreferencesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelOverviewPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSentinelOverviewPreferencesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateSentinelOverviewPreferencesUrl = (params: UpdateSentinelOverviewPreferencesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/overview/preferences?${stringifiedParams}` : `/api/sentinel/overview/preferences`
+}
+
+/**
+ * @summary Save current user's Overview customization preferences for a tenant
+ */
+export const updateSentinelOverviewPreferences = async (sentinelOverviewPreferencesInput: SentinelOverviewPreferencesInput,
+    params: UpdateSentinelOverviewPreferencesParams, options?: Parameters<typeof customFetch>[1]): Promise<SentinelOverviewPreferences> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelOverviewPreferences>(getUpdateSentinelOverviewPreferencesUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelOverviewPreferencesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSentinelOverviewPreferencesMutationKey = () => ['updateSentinelOverviewPreferences'] as const;
+
+export const getUpdateSentinelOverviewPreferencesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>, TError,UpdateSentinelOverviewPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>, TError,UpdateSentinelOverviewPreferencesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSentinelOverviewPreferencesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>, UpdateSentinelOverviewPreferencesMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  updateSentinelOverviewPreferences(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSentinelOverviewPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>>
+    export type UpdateSentinelOverviewPreferencesMutationBody = BodyType<SentinelOverviewPreferencesInput>
+    export type UpdateSentinelOverviewPreferencesMutationError = ErrorType<unknown>
+    export type UpdateSentinelOverviewPreferencesMutationVariables = {data: BodyType<SentinelOverviewPreferencesInput>;params: UpdateSentinelOverviewPreferencesParams}
+
+    /**
+ * @summary Save current user's Overview customization preferences for a tenant
+ */
+export const useUpdateSentinelOverviewPreferences = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>, TError,UpdateSentinelOverviewPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSentinelOverviewPreferences>>,
+        TError,
+        UpdateSentinelOverviewPreferencesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSentinelOverviewPreferencesMutationOptions(options));
+    }
 
 export const getListSentinelTenantsUrl = () => {
 

@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DataSourceOutputSummary } from './dataSourceOutputSummary';
 import type { RiskyUserSummary } from './riskyUserSummary';
 import type { SentinelEvent } from './sentinelEvent';
 import type { SentinelOverviewAlertsBySeverity } from './sentinelOverviewAlertsBySeverity';
@@ -22,4 +23,5 @@ export interface SentinelOverview {
   lastSyncAt?: string | null;
   totalEvents?: number;
   riskyUsers?: RiskyUserSummary[];
+  dataSourceOutputs?: DataSourceOutputSummary[];
 }

@@ -83,6 +83,42 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelOverview" }
+  /sentinel/overview/preferences:
+    get:
+      operationId: getSentinelOverviewPreferences
+      tags: [sentinel]
+      summary: Get current user's Overview customization preferences for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: User Overview preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelOverviewPreferences" }
+    put:
+      operationId: updateSentinelOverviewPreferences
+      tags: [sentinel]
+      summary: Save current user's Overview customization preferences for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelOverviewPreferencesInput" }
+      responses:
+        "200":
+          description: Saved user Overview preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelOverviewPreferences" }
   /sentinel/tenants:
     get:
       operationId: listSentinelTenants
@@ -690,6 +726,89 @@ components:
         riskyUsers:
           type: array
           items: { $ref: "#/components/schemas/RiskyUserSummary" }
+        dataSourceOutputs:
+          type: array
+          items: { $ref: "#/components/schemas/DataSourceOutputSummary" }
+    DataSourceOutputSummary:
+      type: object
+      required: [id, name, category, sourceType, format, schedule, lastRunStatus, rowCount, eventCount, uniqueUsers, uniqueIps, severityCounts, sampleEvents]
+      properties:
+        id: { type: string }
+        reportId: { type: ["string", "null"] }
+        name: { type: string }
+        category: { type: string }
+        sourceType: { type: string, enum: [prebuilt, report, stream] }
+        format: { type: string }
+        schedule: { type: string }
+        lastRunStatus: { type: string }
+        lastRunAt: { type: ["string", "null"] }
+        lastError: { type: ["string", "null"] }
+        rowCount: { type: integer }
+        eventCount: { type: integer }
+        uniqueUsers: { type: integer }
+        uniqueIps: { type: integer }
+        severityCounts: { type: object, additionalProperties: { type: integer } }
+        latestEventAt: { type: ["string", "null"] }
+        sampleEvents:
+          type: array
+          items: { $ref: "#/components/schemas/SentinelEvent" }
+    OverviewWidgetConfig:
+      type: object
+      required: [id, enabled]
+      properties:
+        id:
+          type: string
+          enum:
+            - sourceOutputs
+            - sourceOutputTable
+            - activityBySource
+            - alertSeverity
+            - riskyAccounts
+            - recentActivity
+            - priorityAlerts
+            - recommendations
+            - sourceHealth
+        enabled: { type: boolean }
+        span: { type: string, enum: [auto, full] }
+    SentinelOverviewPreferencesInput:
+      type: object
+      required: [layoutPreset, density, rowLimit, visibleKpis, widgets, pinnedSourceIds]
+      properties:
+        layoutPreset: { type: string, enum: [executive, operations, focused] }
+        density: { type: string, enum: [compact, standard, detailed] }
+        rowLimit: { type: integer, minimum: 3, maximum: 25 }
+        visibleKpis:
+          type: array
+          items:
+            type: string
+            enum: [openAlerts, dataSources, eventsCollected, uniqueUsers, criticalHighAlerts, syncedRows]
+        widgets:
+          type: array
+          items: { $ref: "#/components/schemas/OverviewWidgetConfig" }
+        pinnedSourceIds:
+          type: array
+          items: { type: string }
+        showPostureBand: { type: boolean }
+    SentinelOverviewPreferences:
+      type: object
+      required: [layoutPreset, density, rowLimit, visibleKpis, widgets, pinnedSourceIds, showPostureBand]
+      properties:
+        layoutPreset: { type: string, enum: [executive, operations, focused] }
+        density: { type: string, enum: [compact, standard, detailed] }
+        rowLimit: { type: integer, minimum: 3, maximum: 25 }
+        visibleKpis:
+          type: array
+          items:
+            type: string
+            enum: [openAlerts, dataSources, eventsCollected, uniqueUsers, criticalHighAlerts, syncedRows]
+        widgets:
+          type: array
+          items: { $ref: "#/components/schemas/OverviewWidgetConfig" }
+        pinnedSourceIds:
+          type: array
+          items: { type: string }
+        showPostureBand: { type: boolean }
+        updatedAt: { type: ["string", "null"] }
     RiskyUserSummary:
       type: object
       required: [user, alertCount, eventCount, highestSeverity]

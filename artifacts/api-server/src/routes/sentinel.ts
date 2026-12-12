@@ -23,6 +23,11 @@ import {
   type SentinelRuleRecord,
 } from "../lib/sync-engine";
 import {
+  buildDataSourceOutputs,
+  getDefaultOverviewPreferences,
+  normalizeOverviewPreferences,
+} from "../lib/overview-helpers";
+import {
   isValidBotTokenFormat,
   meetsMinSeverity,
   sendSlackAlertMessage,
@@ -66,6 +71,9 @@ import {
   ListSentinelRulesResponse,
   ListSentinelTenantsResponse,
   GetSentinelOverviewResponse,
+  GetSentinelOverviewPreferencesResponse,
+  UpdateSentinelOverviewPreferencesBody,
+  UpdateSentinelOverviewPreferencesResponse,
   SendSentinelAlertToSlackBody,
   SendSentinelAlertToSlackResponse,
   SyncSentinelReportResponse,
@@ -1387,6 +1395,8 @@ router.get("/sentinel/overview", async (req, res): Promise<void> => {
           ? `${succeededSources} synced · ${failedSources} need review`
           : `${succeededSources} of ${reports.length} synced`;
 
+  const dataSourceOutputs = buildDataSourceOutputs(reports, realEvents);
+
   const overview = {
     postureScore: score,
     postureTrend: 0,
@@ -1398,8 +1408,48 @@ router.get("/sentinel/overview", async (req, res): Promise<void> => {
     lastSyncAt: typeof tenant?.data.lastSyncAt === "string" ? tenant.data.lastSyncAt : null,
     totalEvents: realEvents.length,
     riskyUsers,
+    dataSourceOutputs,
   };
   res.json(GetSentinelOverviewResponse.parse(overview));
+});
+
+function overviewPrefsRecordId(userId: string, tenantId: string): string {
+  const digest = createHash("sha256").update(`${userId}:${tenantId}`).digest("hex").slice(0, 24);
+  return `overview-prefs-${digest}`;
+}
+
+router.get("/sentinel/overview/preferences", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const user = res.locals.sentinelUser as { id: string };
+  const record = await readRecord("overview_prefs", overviewPrefsRecordId(user.id, tenantId));
+  const prefs = record ? normalizeOverviewPreferences(record) : getDefaultOverviewPreferences();
+  res.json(GetSentinelOverviewPreferencesResponse.parse(prefs));
+});
+
+router.put("/sentinel/overview/preferences", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const tenantId = typeof req.query.tenantId === "string" ? req.query.tenantId : "";
+  if (!tenantId || !(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const parsed = UpdateSentinelOverviewPreferencesBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const user = res.locals.sentinelUser as { id: string };
+  const normalized = normalizeOverviewPreferences({
+    ...parsed.data,
+    updatedAt: new Date().toISOString(),
+  });
+  await saveRecord("overview_prefs", overviewPrefsRecordId(user.id, tenantId), tenantId, normalized);
+  res.json(UpdateSentinelOverviewPreferencesResponse.parse(normalized));
 });
 
 router.get("/sentinel/reports", async (req, res): Promise<void> => {

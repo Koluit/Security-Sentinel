@@ -191,6 +191,41 @@ export interface RiskyUserSummary {
   highestSeverity: string;
 }
 
+export type DataSourceOutputSummarySourceType = typeof DataSourceOutputSummarySourceType[keyof typeof DataSourceOutputSummarySourceType];
+
+
+export const DataSourceOutputSummarySourceType = {
+  prebuilt: 'prebuilt',
+  report: 'report',
+  stream: 'stream',
+} as const;
+
+export type DataSourceOutputSummarySeverityCounts = {[key: string]: number};
+
+export interface DataSourceOutputSummary {
+  id: string;
+  /** @nullable */
+  reportId?: string | null;
+  name: string;
+  category: string;
+  sourceType: DataSourceOutputSummarySourceType;
+  format: string;
+  schedule: string;
+  lastRunStatus: string;
+  /** @nullable */
+  lastRunAt?: string | null;
+  /** @nullable */
+  lastError?: string | null;
+  rowCount: number;
+  eventCount: number;
+  uniqueUsers: number;
+  uniqueIps: number;
+  severityCounts: DataSourceOutputSummarySeverityCounts;
+  /** @nullable */
+  latestEventAt?: string | null;
+  sampleEvents: SentinelEvent[];
+}
+
 export interface SentinelOverview {
   postureScore: number;
   postureTrend: number;
@@ -203,6 +238,126 @@ export interface SentinelOverview {
   lastSyncAt?: string | null;
   totalEvents?: number;
   riskyUsers?: RiskyUserSummary[];
+  dataSourceOutputs?: DataSourceOutputSummary[];
+}
+
+export type OverviewWidgetConfigId = typeof OverviewWidgetConfigId[keyof typeof OverviewWidgetConfigId];
+
+
+export const OverviewWidgetConfigId = {
+  sourceOutputs: 'sourceOutputs',
+  sourceOutputTable: 'sourceOutputTable',
+  activityBySource: 'activityBySource',
+  alertSeverity: 'alertSeverity',
+  riskyAccounts: 'riskyAccounts',
+  recentActivity: 'recentActivity',
+  priorityAlerts: 'priorityAlerts',
+  recommendations: 'recommendations',
+  sourceHealth: 'sourceHealth',
+} as const;
+
+export type OverviewWidgetConfigSpan = typeof OverviewWidgetConfigSpan[keyof typeof OverviewWidgetConfigSpan];
+
+
+export const OverviewWidgetConfigSpan = {
+  auto: 'auto',
+  full: 'full',
+} as const;
+
+export interface OverviewWidgetConfig {
+  id: OverviewWidgetConfigId;
+  enabled: boolean;
+  span?: OverviewWidgetConfigSpan;
+}
+
+export type SentinelOverviewPreferencesInputLayoutPreset = typeof SentinelOverviewPreferencesInputLayoutPreset[keyof typeof SentinelOverviewPreferencesInputLayoutPreset];
+
+
+export const SentinelOverviewPreferencesInputLayoutPreset = {
+  executive: 'executive',
+  operations: 'operations',
+  focused: 'focused',
+} as const;
+
+export type SentinelOverviewPreferencesInputDensity = typeof SentinelOverviewPreferencesInputDensity[keyof typeof SentinelOverviewPreferencesInputDensity];
+
+
+export const SentinelOverviewPreferencesInputDensity = {
+  compact: 'compact',
+  standard: 'standard',
+  detailed: 'detailed',
+} as const;
+
+export type SentinelOverviewPreferencesInputVisibleKpisItem = typeof SentinelOverviewPreferencesInputVisibleKpisItem[keyof typeof SentinelOverviewPreferencesInputVisibleKpisItem];
+
+
+export const SentinelOverviewPreferencesInputVisibleKpisItem = {
+  openAlerts: 'openAlerts',
+  dataSources: 'dataSources',
+  eventsCollected: 'eventsCollected',
+  uniqueUsers: 'uniqueUsers',
+  criticalHighAlerts: 'criticalHighAlerts',
+  syncedRows: 'syncedRows',
+} as const;
+
+export interface SentinelOverviewPreferencesInput {
+  layoutPreset: SentinelOverviewPreferencesInputLayoutPreset;
+  density: SentinelOverviewPreferencesInputDensity;
+  /**
+     * @minimum 3
+     * @maximum 25
+     */
+  rowLimit: number;
+  visibleKpis: SentinelOverviewPreferencesInputVisibleKpisItem[];
+  widgets: OverviewWidgetConfig[];
+  pinnedSourceIds: string[];
+  showPostureBand?: boolean;
+}
+
+export type SentinelOverviewPreferencesLayoutPreset = typeof SentinelOverviewPreferencesLayoutPreset[keyof typeof SentinelOverviewPreferencesLayoutPreset];
+
+
+export const SentinelOverviewPreferencesLayoutPreset = {
+  executive: 'executive',
+  operations: 'operations',
+  focused: 'focused',
+} as const;
+
+export type SentinelOverviewPreferencesDensity = typeof SentinelOverviewPreferencesDensity[keyof typeof SentinelOverviewPreferencesDensity];
+
+
+export const SentinelOverviewPreferencesDensity = {
+  compact: 'compact',
+  standard: 'standard',
+  detailed: 'detailed',
+} as const;
+
+export type SentinelOverviewPreferencesVisibleKpisItem = typeof SentinelOverviewPreferencesVisibleKpisItem[keyof typeof SentinelOverviewPreferencesVisibleKpisItem];
+
+
+export const SentinelOverviewPreferencesVisibleKpisItem = {
+  openAlerts: 'openAlerts',
+  dataSources: 'dataSources',
+  eventsCollected: 'eventsCollected',
+  uniqueUsers: 'uniqueUsers',
+  criticalHighAlerts: 'criticalHighAlerts',
+  syncedRows: 'syncedRows',
+} as const;
+
+export interface SentinelOverviewPreferences {
+  layoutPreset: SentinelOverviewPreferencesLayoutPreset;
+  density: SentinelOverviewPreferencesDensity;
+  /**
+     * @minimum 3
+     * @maximum 25
+     */
+  rowLimit: number;
+  visibleKpis: SentinelOverviewPreferencesVisibleKpisItem[];
+  widgets: OverviewWidgetConfig[];
+  pinnedSourceIds: string[];
+  showPostureBand: boolean;
+  /** @nullable */
+  updatedAt?: string | null;
 }
 
 export type SentinelRuleSeverity = typeof SentinelRuleSeverity[keyof typeof SentinelRuleSeverity];
@@ -572,6 +727,14 @@ userId: string;
 };
 
 export type GetSentinelOverviewParams = {
+tenantId: string;
+};
+
+export type GetSentinelOverviewPreferencesParams = {
+tenantId: string;
+};
+
+export type UpdateSentinelOverviewPreferencesParams = {
 tenantId: string;
 };
 
