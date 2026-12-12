@@ -88,6 +88,7 @@ export default function LlmIntegrationSection({
   config,
   isLoading,
   isError,
+  onOpenAssistant,
 }: {
   tenantId: string;
   tenantName?: string;
@@ -95,6 +96,7 @@ export default function LlmIntegrationSection({
   config?: SentinelLlmIntegration;
   isLoading: boolean;
   isError: boolean;
+  onOpenAssistant?: () => void;
 }) {
   const qc = useQueryClient();
   const isAdmin = role === "Admin";
@@ -543,6 +545,16 @@ export default function LlmIntegrationSection({
                   <AlertTriangle size={13} />
                   <span>{config.lastTestError}</span>
                 </div>
+              )}
+              {onOpenAssistant && config?.configured && config?.aiEnabled && canTest && (
+                <button
+                  type="button"
+                  className="button button-primary llm-open-assistant-btn"
+                  data-testid="button-llm-open-assistant"
+                  onClick={onOpenAssistant}
+                >
+                  <Sparkles size={14} /> Open AI Security Assistant
+                </button>
               )}
             </div>
 

@@ -532,6 +532,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelLlmTestResult" }
+  /sentinel/assistant/chat:
+    post:
+      operationId: chatWithSentinelAssistant
+      tags: [sentinel]
+      summary: Ask the tenant-scoped AI security assistant a question grounded in tenant data
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelAssistantChatInput" }
+      responses:
+        "200":
+          description: AI security assistant reply
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelAssistantChatResponse" }
   /sentinel/events:
     get:
       operationId: listSentinelEvents
@@ -1018,5 +1034,38 @@ components:
         model: { type: string }
         message: { type: string }
         error: { type: ["string", "null"] }
+    SentinelAssistantMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 8000 }
+    SentinelAssistantChatInput:
+      type: object
+      required: [tenantId, message]
+      properties:
+        tenantId: { type: string, minLength: 1 }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        history:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/SentinelAssistantMessage" }
+    SentinelAssistantContextSummary:
+      type: object
+      required: [alertsCount, openAlertsCount, eventsCount, recommendationsCount]
+      properties:
+        alertsCount: { type: integer }
+        openAlertsCount: { type: integer }
+        eventsCount: { type: integer }
+        recommendationsCount: { type: integer }
+    SentinelAssistantChatResponse:
+      type: object
+      required: [reply, provider, model, contextSummary, generatedAt]
+      properties:
+        reply: { type: string }
+        provider: { type: string, enum: [openai, anthropic, gemini] }
+        model: { type: string }
+        contextSummary: { $ref: "#/components/schemas/SentinelAssistantContextSummary" }
+        generatedAt: { type: string }
 
 

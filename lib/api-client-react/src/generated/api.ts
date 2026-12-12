@@ -43,6 +43,8 @@ import type {
   SentinelAppUser,
   SentinelAppUserUpdate,
   SentinelAssignee,
+  SentinelAssistantChatInput,
+  SentinelAssistantChatResponse,
   SentinelEvent,
   SentinelLlmIntegration,
   SentinelLlmIntegrationInput,
@@ -2653,6 +2655,94 @@ export const useTestSentinelLlmIntegration = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getTestSentinelLlmIntegrationMutationOptions(options));
+    }
+
+export const getChatWithSentinelAssistantUrl = () => {
+
+
+
+
+  return `/api/sentinel/assistant/chat`
+}
+
+/**
+ * @summary Ask the tenant-scoped AI security assistant a question grounded in tenant data
+ */
+export const chatWithSentinelAssistant = async (sentinelAssistantChatInput: SentinelAssistantChatInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelAssistantChatResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelAssistantChatResponse>(getChatWithSentinelAssistantUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelAssistantChatInput)
+  }
+);}
+
+
+
+
+
+export const getChatWithSentinelAssistantMutationKey = () => ['chatWithSentinelAssistant'] as const;
+
+export const getChatWithSentinelAssistantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatWithSentinelAssistant>>, TError,ChatWithSentinelAssistantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof chatWithSentinelAssistant>>, TError,ChatWithSentinelAssistantMutationVariables, TContext> => {
+
+const mutationKey = getChatWithSentinelAssistantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof chatWithSentinelAssistant>>, ChatWithSentinelAssistantMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  chatWithSentinelAssistant(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChatWithSentinelAssistantMutationResult = NonNullable<Awaited<ReturnType<typeof chatWithSentinelAssistant>>>
+    export type ChatWithSentinelAssistantMutationBody = BodyType<SentinelAssistantChatInput>
+    export type ChatWithSentinelAssistantMutationError = ErrorType<unknown>
+    export type ChatWithSentinelAssistantMutationVariables = {data: BodyType<SentinelAssistantChatInput>}
+
+    /**
+ * @summary Ask the tenant-scoped AI security assistant a question grounded in tenant data
+ */
+export const useChatWithSentinelAssistant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatWithSentinelAssistant>>, TError,ChatWithSentinelAssistantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof chatWithSentinelAssistant>>,
+        TError,
+        ChatWithSentinelAssistantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChatWithSentinelAssistantMutationOptions(options));
     }
 
 export const getListSentinelEventsUrl = (params: ListSentinelEventsParams,) => {

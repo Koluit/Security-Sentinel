@@ -43,6 +43,8 @@ import {
   testLlmConnection,
   validateLlmApiKeyFormat,
   type LlmProvider,
+  buildSecurityAssistantSystemPrompt,
+  runLlmChatCompletion,
 } from "../lib/llm";
 import {
   CreateSentinelReportBody,
@@ -97,6 +99,8 @@ import {
   UpsertSentinelSlackIntegrationBody,
   UpsertSentinelSlackIntegrationResponse,
   PreviewSentinelReportResponse,
+  ChatWithSentinelAssistantBody,
+  ChatWithSentinelAssistantResponse,
 } from "@workspace/api-zod";
 
 type Json = Record<string, unknown>;
@@ -105,6 +109,7 @@ type SafeRequestOptions = {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
+  timeoutMs?: number;
 };
 
 export interface SentinelRecordStore {
@@ -348,7 +353,7 @@ async function safeRequest(urlText: string, options: SafeRequestOptions = {}): P
         method: options.method ?? "GET",
         headers: options.headers,
         servername: url.hostname,
-        timeout: 10_000,
+        timeout: options.timeoutMs ?? 10_000,
         lookup: (_hostname, lookupOptions, callback) => {
           if (lookupOptions.all) {
             callback(null, resolved);
@@ -2408,6 +2413,155 @@ router.post("/sentinel/integrations/llm/test", async (req, res): Promise<void> =
     `${LLM_PROVIDER_LABELS[provider]} · ${model}`,
   );
   res.json(TestSentinelLlmIntegrationResponse.parse(outcome));
+});
+
+router.post("/sentinel/assistant/chat", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  await ensureDemoData();
+  const parsed = ChatWithSentinelAssistantBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  const trimmedMessage = input.message.trim();
+  if (!trimmedMessage) {
+    res.status(400).json({ error: "Enter a question for the AI security assistant." });
+    return;
+  }
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+
+  const recordId = `llm-${input.tenantId}`;
+  const existing = await readRecord("llm_integration", recordId);
+  const hasApiKey = typeof existing?.apiKeyCipher === "string" && existing.apiKeyCipher.length > 0;
+  if (!existing || !hasApiKey) {
+    res.status(409).json({
+      error: "No LLM provider is configured for this tenant. Configure an API key in Integrations to use the AI security assistant.",
+    });
+    return;
+  }
+  if (!existing.aiEnabled) {
+    res.status(403).json({
+      error: "AI features are disabled for this tenant. Enable AI security reporting & assistant in Integrations.",
+    });
+    return;
+  }
+
+  const provider: LlmProvider = isLlmProvider(existing.provider) ? existing.provider : "openai";
+  const model = stringValue(existing.model, DEFAULT_LLM_MODELS[provider]).trim() || DEFAULT_LLM_MODELS[provider];
+
+  let apiKey = "";
+  try {
+    apiKey = stringValue(decrypt(existing.apiKeyCipher).apiKey).trim();
+  } catch (error) {
+    req.log.error({ err: error }, "Unable to decrypt LLM API key for assistant");
+    res.status(503).json({ error: "Stored LLM API key could not be decrypted." });
+    return;
+  }
+  if (!apiKey) {
+    res.status(409).json({
+      error: "No LLM API key is stored for this tenant. Configure an API key in Integrations.",
+    });
+    return;
+  }
+
+  const [alertRecords, eventRecords, recommendationRecords] = await Promise.all([
+    readRecords("alert", input.tenantId),
+    readRecords("event", input.tenantId),
+    readRecords("recommendation", input.tenantId),
+  ]);
+  const enrichedEvents = await enrichAuditEvents(eventRecords);
+
+  const alerts = alertRecords.map((a) => ({
+    id: stringValue(a.id),
+    severity: stringValue(a.severity, "Medium"),
+    rule: stringValue(a.rule),
+    user: stringValue(a.user),
+    status: stringValue(a.status, "Open"),
+    count: typeof a.count === "number" ? a.count : 1,
+    firstSeen: stringValue(a.firstSeen),
+    lastSeen: stringValue(a.lastSeen),
+    assignee: typeof a.assignee === "string" ? a.assignee : null,
+    notes: typeof a.notes === "string" ? a.notes : "",
+    evidence: Array.isArray(a.evidence) ? a.evidence.map((item) => stringValue(item)).filter(Boolean) : [],
+  }));
+  const events = enrichedEvents.map((e) => ({
+    id: stringValue(e.id),
+    timestamp: stringValue(e.timestamp),
+    user: stringValue(e.user),
+    type: stringValue(e.type),
+    source: stringValue(e.source),
+    ip: stringValue(e.ip),
+    severity: stringValue(e.severity, "Info"),
+    action: stringValue(e.action),
+  }));
+  const recommendations = recommendationRecords.map((r) => ({
+    id: stringValue(r.id),
+    title: stringValue(r.title),
+    why: stringValue(r.why),
+    evidence: stringValue(r.evidence),
+    remediation: Array.isArray(r.remediation) ? r.remediation.map((item) => stringValue(item)).filter(Boolean) : [],
+    effort: stringValue(r.effort),
+    impact: stringValue(r.impact),
+    status: stringValue(r.status, "Open"),
+  }));
+
+  const openAlertsCount = alerts.filter((a) => !["resolved", "closed"].includes(a.status.toLowerCase())).length;
+  const systemPrompt = buildSecurityAssistantSystemPrompt({
+    tenantId: input.tenantId,
+    tenantName: stringValue(tenant.data.name, input.tenantId),
+    demo: Boolean(tenant.data.demo),
+    alerts,
+    events,
+    recommendations,
+  });
+
+  const outcome = await runLlmChatCompletion(httpRequest, {
+    provider,
+    model,
+    apiKey,
+    systemPrompt,
+    history: input.history,
+    message: trimmedMessage,
+  });
+
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(
+    user.id,
+    input.tenantId,
+    outcome.ok ? "Queried AI security assistant" : "AI security assistant request failed",
+    `${LLM_PROVIDER_LABELS[provider]} · ${model}`,
+  );
+
+  if (!outcome.ok) {
+    res.status(502).json({
+      error: outcome.error ?? "The LLM provider could not complete this request.",
+    });
+    return;
+  }
+
+  res.json(
+    ChatWithSentinelAssistantResponse.parse({
+      reply: outcome.reply,
+      provider: outcome.provider,
+      model: outcome.model,
+      contextSummary: {
+        alertsCount: alerts.length,
+        openAlertsCount,
+        eventsCount: events.length,
+        recommendationsCount: recommendations.length,
+      },
+      generatedAt: new Date().toISOString(),
+    }),
+  );
 });
 
 router.get("/sentinel/events", async (req, res): Promise<void> => {

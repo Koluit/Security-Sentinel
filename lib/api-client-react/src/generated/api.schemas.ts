@@ -745,6 +745,59 @@ export interface SentinelLlmTestResult {
   error?: string | null;
 }
 
+export type SentinelAssistantMessageRole = typeof SentinelAssistantMessageRole[keyof typeof SentinelAssistantMessageRole];
+
+
+export const SentinelAssistantMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface SentinelAssistantMessage {
+  role: SentinelAssistantMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 8000
+     */
+  content: string;
+}
+
+export interface SentinelAssistantChatInput {
+  /** @minLength 1 */
+  tenantId: string;
+  /**
+     * @minLength 1
+     * @maxLength 4000
+     */
+  message: string;
+  /** @maxItems 20 */
+  history?: SentinelAssistantMessage[];
+}
+
+export interface SentinelAssistantContextSummary {
+  alertsCount: number;
+  openAlertsCount: number;
+  eventsCount: number;
+  recommendationsCount: number;
+}
+
+export type SentinelAssistantChatResponseProvider = typeof SentinelAssistantChatResponseProvider[keyof typeof SentinelAssistantChatResponseProvider];
+
+
+export const SentinelAssistantChatResponseProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export interface SentinelAssistantChatResponse {
+  reply: string;
+  provider: SentinelAssistantChatResponseProvider;
+  model: string;
+  contextSummary: SentinelAssistantContextSummary;
+  generatedAt: string;
+}
+
 export type UpdateSentinelUserParams = {
 userId: string;
 };

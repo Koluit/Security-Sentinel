@@ -746,6 +746,41 @@ export const TestSentinelLlmIntegrationResponse = zod.object({
 })
 
 
+/**
+ * @summary Ask the tenant-scoped AI security assistant a question grounded in tenant data
+ */
+
+export const chatWithSentinelAssistantBodyMessageMax = 4000;
+
+export const chatWithSentinelAssistantBodyHistoryItemContentMax = 8000;
+
+export const chatWithSentinelAssistantBodyHistoryMax = 20;
+
+
+
+export const ChatWithSentinelAssistantBody = zod.object({
+  "tenantId": zod.string().min(1),
+  "message": zod.string().min(1).max(chatWithSentinelAssistantBodyMessageMax),
+  "history": zod.array(zod.object({
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(chatWithSentinelAssistantBodyHistoryItemContentMax)
+})).max(chatWithSentinelAssistantBodyHistoryMax).optional()
+})
+
+export const ChatWithSentinelAssistantResponse = zod.object({
+  "reply": zod.string(),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']),
+  "model": zod.string(),
+  "contextSummary": zod.object({
+  "alertsCount": zod.number().int(),
+  "openAlertsCount": zod.number().int(),
+  "eventsCount": zod.number().int(),
+  "recommendationsCount": zod.number().int()
+}),
+  "generatedAt": zod.string()
+})
+
+
 export const ListSentinelEventsQueryParams = zod.object({
   "tenantId": zod.coerce.string()
 })

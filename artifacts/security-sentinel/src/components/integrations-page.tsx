@@ -51,15 +51,27 @@ export default function IntegrationsPage({
   tenantId,
   tenantName,
   role,
+  onOpenAssistant,
 }: {
   tenantId: string;
   tenantName?: string;
   role?: "Admin" | "Analyst" | "Viewer";
+  onOpenAssistant?: () => void;
 }) {
   const qc = useQueryClient();
   const isAdmin = role === "Admin";
   const canTest = role === "Admin" || role === "Analyst";
-  const [activeTab, setActiveTab] = useState<IntegrationTab>("slack");
+  const [activeTab, setActiveTab] = useState<IntegrationTab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("tab") === "llm" ? "llm" : "slack";
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "llm") {
+      setActiveTab("llm");
+    }
+  }, []);
 
   const slackQuery = useGetSentinelSlackIntegration(
     { tenantId },
@@ -291,6 +303,7 @@ export default function IntegrationsPage({
           config={llmConfig}
           isLoading={llmQuery.isLoading}
           isError={llmQuery.isError}
+          onOpenAssistant={onOpenAssistant}
         />
       ) : (
         <>

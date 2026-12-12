@@ -9,6 +9,7 @@ export type SafeRequestFn = (
     method?: string;
     headers?: Record<string, string>;
     body?: string;
+    timeoutMs?: number;
   },
 ) => Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>;
 

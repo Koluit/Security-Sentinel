@@ -11,6 +11,7 @@ import AlertSlackSection from '@/components/alert-slack-section';
 import CustomizableOverview from '@/components/overview/customizable-overview';
 import IntegrationsPage from '@/components/integrations-page';
 import RulesPage from '@/components/rules-page';
+import SecurityAssistantDrawer from '@/components/security-assistant-drawer';
 import UsersAndRoles from '@/components/users-and-roles';
 import NotFound from '@/pages/not-found';
 import { Route, Switch, Link, useLocation, Router as WouterRouter } from 'wouter';
@@ -73,6 +74,7 @@ function AppFrame() {
   const [tenantId, setTenantId] = useState('');
   const [mobileNav, setMobileNav] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
   const qc = useQueryClient();
   const syncTenant = useSyncSentinelTenant();
@@ -123,7 +125,7 @@ function AppFrame() {
     </aside>
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation" />}
     <main className="main-area">
-      <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19} /></button><div className="breadcrumb"><span>Security Sentinel</span><span className="crumb-slash">/</span><strong>{page.title}</strong></div><div className="top-actions"><div className="tenant-select-wrap"><span className="tenant-pulse" /><select aria-label="Active tenant" data-testid="select-active-tenant" value={activeTenant?.id ?? ''} onChange={e => setTenantId(e.target.value)}>{tenants.map(t => <option key={t.id} value={t.id}>{t.name}{t.demo ? ' · DEMO' : ''}</option>)}</select><ChevronDown size={14} /></div><button className="icon-button theme-toggle" aria-label={`Switch to ${darkMode ? 'light' : 'dark'} theme`} onClick={() => setDarkMode(value => !value)}>{darkMode?<Sun size={17}/>:<Moon size={17}/>}</button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-user"><SignOutControl compact /></div></div></header>
+      <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19} /></button><div className="breadcrumb"><span>Security Sentinel</span><span className="crumb-slash">/</span><strong>{page.title}</strong></div><div className="top-actions"><button type="button" className="button button-secondary assistant-trigger" onClick={() => setAssistantOpen(true)} data-testid="button-open-assistant"><Sparkles size={14} /><span>Ask AI</span></button><div className="tenant-select-wrap"><span className="tenant-pulse" /><select aria-label="Active tenant" data-testid="select-active-tenant" value={activeTenant?.id ?? ''} onChange={e => setTenantId(e.target.value)}>{tenants.map(t => <option key={t.id} value={t.id}>{t.name}{t.demo ? ' · DEMO' : ''}</option>)}</select><ChevronDown size={14} /></div><button className="icon-button theme-toggle" aria-label={`Switch to ${darkMode ? 'light' : 'dark'} theme`} onClick={() => setDarkMode(value => !value)}>{darkMode?<Sun size={17}/>:<Moon size={17}/>}</button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="top-user"><SignOutControl compact /></div></div></header>
       {!activeTenant && !tenantsQuery.isLoading && <div className="tenant-notice"><ShieldCheck size={18} /><div><strong>No tenant connected yet</strong><span>Add a Workday tenant from Connections to begin monitoring.</span></div><Link className="button button-primary button-small" href="/connections">Add tenant</Link></div>}
       <div className="page-content enter">
         <div className="page-heading"><div><div className="eyebrow">{page.eyebrow}</div><h1 className="display">{page.title}</h1><p>{page.description}</p></div><div className="heading-right">{activeTenant && <span className={cx('tenant-tag', activeTenant.demo && 'demo-tag')}><span className="tenant-pulse" />{activeTenant.demo ? 'DEMO TENANT' : activeTenant.tenantId}</span>}{path === '/' && activeTenant && <button className="button button-secondary" onClick={() => setCustomizeOpen(true)} data-testid="button-customize-overview"><SlidersHorizontal size={15} /> Customize</button>}{activeTenant && !activeTenant.demo && (path === '/' || path === '/data-sources') && <button className="button button-secondary" onClick={triggerTenantSync} disabled={syncTenant.isPending} data-testid="button-sync-tenant"><RefreshCw size={15} className={cx(syncTenant.isPending && 'spin-icon')} /> {syncTenant.isPending ? 'Syncing…' : 'Sync now'}</button>}{path === '/data-sources' && <AddDataSourceDialog tenantId={tid} tenant={activeTenant} disabled={!tid} />}{path === '/connections' && <TenantDialog />}</div></div>
@@ -136,7 +138,7 @@ function AppFrame() {
           <Route path="/recommendations" component={() => <RecommendationsPage recommendations={(recommendations ?? []) as Recommendation[]} tenantId={tid} />} />
           <Route path="/data-sources" component={() => <SourcesPage reports={(reports ?? []) as Report[]} tenantId={tid} tenant={activeTenant} onSynced={invalidateTenantData} canManage={canManageSources} />} />
           <Route path="/connections" component={() => <ConnectionsPage tenants={tenants} canManage={sessionQuery.data?.role === 'Admin'} />} />
-          <Route path="/integrations" component={() => <IntegrationsPage tenantId={tid} tenantName={activeTenant?.name} role={sessionQuery.data?.role} />} />
+          <Route path="/integrations" component={() => <IntegrationsPage tenantId={tid} tenantName={activeTenant?.name} role={sessionQuery.data?.role} onOpenAssistant={() => setAssistantOpen(true)} />} />
           <Route path="/rules" component={() => <RulesPage tenantId={tid} />} />
           <Route path="/settings" component={() => <SettingsPage tenant={activeTenant} />} />
           <Route path="/settings/users" component={UsersAndRoles} />
@@ -145,6 +147,17 @@ function AppFrame() {
         <footer className="page-footer"><span>SECURITY SENTINEL <span className="footer-dot">·</span> WORKDAY TENANT MONITORING</span><span className="mono">LAST SYNC {dateLabel(new Date().toISOString())}</span></footer>
       </div>
     </main>
+    <SecurityAssistantDrawer
+      open={assistantOpen}
+      onClose={() => setAssistantOpen(false)}
+      tenantId={tid}
+      tenantName={activeTenant?.name}
+      role={sessionQuery.data?.role}
+      alertsCount={(alerts as Alert[] | undefined)?.length ?? 0}
+      openAlertsCount={(alerts as Alert[] | undefined)?.filter(a => !['resolved','closed'].includes(a.status.toLowerCase())).length ?? 0}
+      eventsCount={(events as Event[] | undefined)?.length ?? 0}
+      recommendationsCount={(recommendations as Recommendation[] | undefined)?.length ?? 0}
+    />
   </div>;
 }
 function AuthGate() {
