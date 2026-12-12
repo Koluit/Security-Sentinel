@@ -393,6 +393,127 @@ export const UpdateSentinelAlertResponse = zod.object({
 })
 
 
+/**
+ * @summary Dispatch a single alert to Slack
+ */
+export const SendSentinelAlertToSlackParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SendSentinelAlertToSlackBody = zod.object({
+  "targetType": zod.enum(['channel', 'user']).optional(),
+  "target": zod.string().optional(),
+  "note": zod.string().optional()
+})
+
+export const SendSentinelAlertToSlackResponse = zod.object({
+  "ok": zod.boolean(),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string(),
+  "resolvedChannel": zod.string().nullish(),
+  "workspaceName": zod.string().nullish(),
+  "botUser": zod.string().nullish(),
+  "messageTs": zod.string().nullish(),
+  "message": zod.string(),
+  "error": zod.string().nullish()
+})
+
+
+/**
+ * @summary Get Slack integration settings for a tenant
+ */
+export const GetSentinelSlackIntegrationQueryParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const GetSentinelSlackIntegrationResponse = zod.object({
+  "tenantId": zod.string(),
+  "configured": zod.boolean(),
+  "hasBotToken": zod.boolean(),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string(),
+  "autoNotify": zod.boolean(),
+  "minSeverity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
+  "workspaceName": zod.string().nullish(),
+  "botUser": zod.string().nullish(),
+  "lastTestedAt": zod.string().nullish(),
+  "lastTestStatus": zod.string().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "updatedAt": zod.string().nullish()
+})
+
+
+/**
+ * @summary Create or update Slack integration settings for a tenant
+ */
+
+
+
+
+export const UpsertSentinelSlackIntegrationBody = zod.object({
+  "tenantId": zod.string().min(1),
+  "botToken": zod.string().optional(),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string().min(1),
+  "autoNotify": zod.boolean(),
+  "minSeverity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info'])
+})
+
+export const UpsertSentinelSlackIntegrationResponse = zod.object({
+  "tenantId": zod.string(),
+  "configured": zod.boolean(),
+  "hasBotToken": zod.boolean(),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string(),
+  "autoNotify": zod.boolean(),
+  "minSeverity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
+  "workspaceName": zod.string().nullish(),
+  "botUser": zod.string().nullish(),
+  "lastTestedAt": zod.string().nullish(),
+  "lastTestStatus": zod.string().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "updatedAt": zod.string().nullish()
+})
+
+
+/**
+ * @summary Disconnect Slack integration for a tenant
+ */
+export const DeleteSentinelSlackIntegrationQueryParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const DeleteSentinelSlackIntegrationResponse = zod.object({
+  "deleted": zod.boolean()
+})
+
+
+/**
+ * @summary Validate Slack bot token and send a test alert message
+ */
+
+
+
+export const TestSentinelSlackIntegrationBody = zod.object({
+  "tenantId": zod.string().min(1),
+  "botToken": zod.string().optional(),
+  "targetType": zod.enum(['channel', 'user']).optional(),
+  "target": zod.string().optional()
+})
+
+export const TestSentinelSlackIntegrationResponse = zod.object({
+  "ok": zod.boolean(),
+  "targetType": zod.enum(['channel', 'user']),
+  "target": zod.string(),
+  "resolvedChannel": zod.string().nullish(),
+  "workspaceName": zod.string().nullish(),
+  "botUser": zod.string().nullish(),
+  "messageTs": zod.string().nullish(),
+  "message": zod.string(),
+  "error": zod.string().nullish()
+})
+
+
 export const ListSentinelEventsQueryParams = zod.object({
   "tenantId": zod.coerce.string()
 })

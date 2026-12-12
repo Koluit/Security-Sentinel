@@ -313,6 +313,93 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelAlert" }
+  /sentinel/alerts/{id}/slack:
+    post:
+      operationId: sendSentinelAlertToSlack
+      tags: [sentinel]
+      summary: Dispatch a single alert to Slack
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelAlertSlackDispatchInput" }
+      responses:
+        "200":
+          description: Slack alert dispatch result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelSlackDeliveryResult" }
+  /sentinel/integrations/slack:
+    get:
+      operationId: getSentinelSlackIntegration
+      tags: [sentinel]
+      summary: Get Slack integration settings for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tenant Slack integration configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelSlackIntegration" }
+    put:
+      operationId: upsertSentinelSlackIntegration
+      tags: [sentinel]
+      summary: Create or update Slack integration settings for a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelSlackIntegrationInput" }
+      responses:
+        "200":
+          description: Saved Slack integration configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelSlackIntegration" }
+    delete:
+      operationId: deleteSentinelSlackIntegration
+      tags: [sentinel]
+      summary: Disconnect Slack integration for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Slack integration disconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean }
+  /sentinel/integrations/slack/test:
+    post:
+      operationId: testSentinelSlackIntegration
+      tags: [sentinel]
+      summary: Validate Slack bot token and send a test alert message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelSlackTestInput" }
+      responses:
+        "200":
+          description: Slack test message result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelSlackDeliveryResult" }
   /sentinel/events:
     get:
       operationId: listSentinelEvents
@@ -593,4 +680,58 @@ components:
       properties:
         role: { type: string, enum: [Admin, Analyst, Viewer] }
         tenantIds: { type: array, items: { type: string } }
+    SentinelSlackIntegration:
+      type: object
+      required: [tenantId, configured, hasBotToken, targetType, target, autoNotify, minSeverity]
+      properties:
+        tenantId: { type: string }
+        configured: { type: boolean }
+        hasBotToken: { type: boolean }
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string }
+        autoNotify: { type: boolean }
+        minSeverity: { type: string, enum: [Critical, High, Medium, Low, Info] }
+        workspaceName: { type: ["string", "null"] }
+        botUser: { type: ["string", "null"] }
+        lastTestedAt: { type: ["string", "null"] }
+        lastTestStatus: { type: ["string", "null"] }
+        lastTestError: { type: ["string", "null"] }
+        updatedAt: { type: ["string", "null"] }
+    SentinelSlackIntegrationInput:
+      type: object
+      required: [tenantId, targetType, target, autoNotify, minSeverity]
+      properties:
+        tenantId: { type: string, minLength: 1 }
+        botToken: { type: string }
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string, minLength: 1 }
+        autoNotify: { type: boolean }
+        minSeverity: { type: string, enum: [Critical, High, Medium, Low, Info] }
+    SentinelSlackTestInput:
+      type: object
+      required: [tenantId]
+      properties:
+        tenantId: { type: string, minLength: 1 }
+        botToken: { type: string }
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string }
+    SentinelAlertSlackDispatchInput:
+      type: object
+      properties:
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string }
+        note: { type: string }
+    SentinelSlackDeliveryResult:
+      type: object
+      required: [ok, targetType, target, message]
+      properties:
+        ok: { type: boolean }
+        targetType: { type: string, enum: [channel, user] }
+        target: { type: string }
+        resolvedChannel: { type: ["string", "null"] }
+        workspaceName: { type: ["string", "null"] }
+        botUser: { type: ["string", "null"] }
+        messageTs: { type: ["string", "null"] }
+        message: { type: string }
+        error: { type: ["string", "null"] }
 

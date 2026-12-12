@@ -23,12 +23,24 @@ import {
   type SentinelRuleRecord,
 } from "../lib/sync-engine";
 import {
+  isValidBotTokenFormat,
+  meetsMinSeverity,
+  sendSlackAlertMessage,
+  sendSlackTestMessage,
+  type SlackAlertPayload,
+  type SlackTargetType,
+} from "../lib/slack";
+import {
   CreateSentinelReportBody,
   CreateSentinelReportResponse,
   CreateSentinelTenantBody,
   CreateSentinelTenantResponse,
   DeleteSentinelReportResponse,
+  DeleteSentinelSlackIntegrationQueryParams,
+  DeleteSentinelSlackIntegrationResponse,
   GetSentinelSessionResponse,
+  GetSentinelSlackIntegrationQueryParams,
+  GetSentinelSlackIntegrationResponse,
   ListSentinelUsersResponse,
   UpdateSentinelUserBody,
   UpdateSentinelUserQueryParams,
@@ -40,8 +52,12 @@ import {
   ListSentinelRulesResponse,
   ListSentinelTenantsResponse,
   GetSentinelOverviewResponse,
+  SendSentinelAlertToSlackBody,
+  SendSentinelAlertToSlackResponse,
   SyncSentinelReportResponse,
   SyncSentinelTenantResponse,
+  TestSentinelSlackIntegrationBody,
+  TestSentinelSlackIntegrationResponse,
   TestSentinelTenantConnectionResponse,
   UpdateSentinelAlertBody,
   UpdateSentinelAlertResponse,
@@ -51,6 +67,8 @@ import {
   UpdateSentinelRuleResponse,
   UpdateSentinelTenantBody,
   UpdateSentinelTenantResponse,
+  UpsertSentinelSlackIntegrationBody,
+  UpsertSentinelSlackIntegrationResponse,
   PreviewSentinelReportResponse,
 } from "@workspace/api-zod";
 
@@ -814,6 +832,109 @@ async function fetchLiveRowsForSource(
   return parseResponseRows(result.body, String(result.headers["content-type"] ?? "")).slice(0, maxRows);
 }
 
+function publicSlackIntegration(tenantId: string, record?: Json) {
+  if (!record) {
+    return {
+      tenantId,
+      configured: false,
+      hasBotToken: false,
+      targetType: "channel" as SlackTargetType,
+      target: "",
+      autoNotify: false,
+      minSeverity: "High" as (typeof severityNames)[number],
+      workspaceName: null,
+      botUser: null,
+      lastTestedAt: null,
+      lastTestStatus: null,
+      lastTestError: null,
+      updatedAt: null,
+    };
+  }
+  const hasBotToken = typeof record.tokenCipher === "string" && record.tokenCipher.length > 0;
+  const target = stringValue(record.target);
+  const rawMin = stringValue(record.minSeverity, "High");
+  const minSeverity = (severityNames.includes(rawMin as (typeof severityNames)[number])
+    ? rawMin
+    : "High") as (typeof severityNames)[number];
+  return {
+    tenantId,
+    configured: hasBotToken && target.length > 0,
+    hasBotToken,
+    targetType: (record.targetType === "user" ? "user" : "channel") as SlackTargetType,
+    target,
+    autoNotify: Boolean(record.autoNotify),
+    minSeverity,
+    workspaceName: typeof record.workspaceName === "string" ? record.workspaceName : null,
+    botUser: typeof record.botUser === "string" ? record.botUser : null,
+    lastTestedAt: typeof record.lastTestedAt === "string" ? record.lastTestedAt : null,
+    lastTestStatus: typeof record.lastTestStatus === "string" ? record.lastTestStatus : null,
+    lastTestError: typeof record.lastTestError === "string" ? record.lastTestError : null,
+    updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : null,
+  };
+}
+
+function toSlackAlertPayload(alert: Json): SlackAlertPayload {
+  return {
+    id: stringValue(alert.id),
+    severity: stringValue(alert.severity, "Medium"),
+    rule: stringValue(alert.rule, "Security Alert"),
+    user: stringValue(alert.user, "Unknown"),
+    status: stringValue(alert.status, "New"),
+    count: typeof alert.count === "number" ? alert.count : 1,
+    firstSeen: stringValue(alert.firstSeen),
+    lastSeen: stringValue(alert.lastSeen),
+    evidence: Array.isArray(alert.evidence)
+      ? alert.evidence.filter((item): item is string => typeof item === "string")
+      : [],
+    notes: typeof alert.notes === "string" ? alert.notes : "",
+    assignee: typeof alert.assignee === "string" ? alert.assignee : null,
+  };
+}
+
+async function notifySlackForNewAlerts(tenantId: string, newAlerts: Json[]): Promise<void> {
+  if (newAlerts.length === 0) return;
+  try {
+    const record = await readRecord("slack_integration", `slack-${tenantId}`);
+    if (!record || !record.autoNotify || !record.tokenCipher) return;
+    const target = stringValue(record.target).trim();
+    if (!target) return;
+    const minSeverity = stringValue(record.minSeverity, "High");
+    const eligible = newAlerts.filter((alert) => meetsMinSeverity(stringValue(alert.severity), minSeverity));
+    if (eligible.length === 0) return;
+
+    const secret = decrypt(record.tokenCipher);
+    const botToken = stringValue(secret.botToken).trim();
+    if (!botToken) return;
+
+    const tenant = await getTenantByPublicId(tenantId);
+    const tenantName = stringValue(tenant?.data.name, tenantId);
+    const targetType: SlackTargetType = record.targetType === "user" ? "user" : "channel";
+
+    let sent = 0;
+    let failed = 0;
+    for (const alert of eligible.slice(0, 10)) {
+      const outcome = await sendSlackAlertMessage(safeRequest, {
+        botToken,
+        tenantName,
+        targetType,
+        target,
+        alert: toSlackAlertPayload(alert),
+      });
+      if (outcome.ok) sent += 1;
+      else failed += 1;
+    }
+
+    if (sent > 0 || failed > 0) {
+      const summary = failed > 0
+        ? `Auto-notified Slack (${sent} sent, ${failed} failed)`
+        : `Auto-notified Slack (${sent} alert${sent === 1 ? "" : "s"} sent)`;
+      await addAudit("system", tenantId, summary, `${targetType === "channel" ? "Channel" : "Individual"}: ${target}`);
+    }
+  } catch {
+    // Best-effort delivery: never fail a tenant sync if Slack is unreachable or misconfigured
+  }
+}
+
 async function recomputeTenantSecurityState(tenantId: string): Promise<number> {
   const [rules, events, reports, existingAlerts, existingRecs] = await Promise.all([
     ensureTenantRules(tenantId),
@@ -822,15 +943,22 @@ async function recomputeTenantSecurityState(tenantId: string): Promise<number> {
     readRecords("alert", tenantId),
     readRecords("recommendation", tenantId),
   ]);
+  const existingAlertIds = new Set(existingAlerts.map((alert) => stringValue(alert.id)));
   const generatedAlerts = evaluateRulesForTenant(tenantId, rules, events, reports, existingAlerts);
+  const newlyCreatedAlerts: Json[] = [];
   for (const alert of generatedAlerts) {
-    await saveRecord("alert", stringValue(alert.id), tenantId, alert);
+    const alertId = stringValue(alert.id);
+    await saveRecord("alert", alertId, tenantId, alert);
+    if (!existingAlertIds.has(alertId)) {
+      newlyCreatedAlerts.push(alert);
+    }
   }
   const allAlerts = await readRecords("alert", tenantId);
   const generatedRecs = buildRecommendationsForTenant(tenantId, reports, events, allAlerts, existingRecs);
   for (const rec of generatedRecs) {
     await saveRecord("recommendation", stringValue(rec.id), tenantId, rec);
   }
+  await notifySlackForNewAlerts(tenantId, newlyCreatedAlerts);
   return generatedAlerts.length;
 }
 
@@ -1385,6 +1513,249 @@ router.patch("/sentinel/alerts/:id", async (req, res): Promise<void> => {
   const user = res.locals.sentinelUser as { id: string };
   await addAudit(user.id, stringValue(alert.tenantId), `Updated alert status to ${stringValue(parsed.data.status) || "unchanged"}`, stringValue(alert.rule));
   res.json(UpdateSentinelAlertResponse.parse(updated));
+});
+
+router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  await ensureDemoData();
+  const parsed = SendSentinelAlertToSlackBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const alert = await readRecord("alert", id) ?? await readRecord("alert", `alert-${id}`);
+  if (!alert || !(await canAccessTenant(res, stringValue(alert.tenantId)))) {
+    res.status(404).json({ error: "Alert not found." });
+    return;
+  }
+  const tenantId = stringValue(alert.tenantId);
+  const integration = await readRecord("slack_integration", `slack-${tenantId}`);
+  if (!integration || !integration.tokenCipher) {
+    res.status(400).json({ error: "Slack is not configured for this tenant. Configure it on the Integrations page." });
+    return;
+  }
+  let botToken = "";
+  try {
+    botToken = stringValue(decrypt(integration.tokenCipher).botToken).trim();
+  } catch (error) {
+    req.log.error({ err: error }, "Unable to decrypt Slack bot token");
+    res.status(503).json({ error: "Stored Slack bot token could not be decrypted." });
+    return;
+  }
+  if (!botToken) {
+    res.status(400).json({ error: "Slack Bot User OAuth Token is missing. Configure it on the Integrations page." });
+    return;
+  }
+
+  const targetType: SlackTargetType = parsed.data.targetType
+    ?? (integration.targetType === "user" ? "user" : "channel");
+  const target = (parsed.data.target?.trim() || stringValue(integration.target).trim());
+  if (!target) {
+    res.status(400).json({ error: "Specify a target Slack channel or individual, or configure a default on Integrations." });
+    return;
+  }
+
+  const tenant = await getTenantByPublicId(tenantId);
+  const tenantName = stringValue(tenant?.data.name, tenantId);
+  const user = res.locals.sentinelUser as { id: string };
+  const outcome = await sendSlackAlertMessage(safeRequest, {
+    botToken,
+    tenantName,
+    targetType,
+    target,
+    alert: toSlackAlertPayload(alert),
+    note: parsed.data.note,
+    sentBy: user.id,
+  });
+
+  await addAudit(
+    user.id,
+    tenantId,
+    outcome.ok ? `Sent alert to Slack (${target})` : `Slack alert dispatch failed (${target})`,
+    stringValue(alert.rule),
+  );
+  res.json(SendSentinelAlertToSlackResponse.parse(outcome));
+});
+
+router.get("/sentinel/integrations/slack", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const params = GetSentinelSlackIntegrationQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: "tenantId query parameter is required." });
+    return;
+  }
+  const { tenantId } = params.data;
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const record = await readRecord("slack_integration", `slack-${tenantId}`);
+  res.json(GetSentinelSlackIntegrationResponse.parse(publicSlackIntegration(tenantId, record)));
+});
+
+router.put("/sentinel/integrations/slack", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  await ensureDemoData();
+  const parsed = UpsertSentinelSlackIntegrationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+
+  const recordId = `slack-${input.tenantId}`;
+  const existing = await readRecord("slack_integration", recordId);
+  const cleanToken = typeof input.botToken === "string" ? input.botToken.trim() : "";
+  const cleanTarget = input.target.trim();
+  if (!cleanTarget) {
+    res.status(400).json({ error: "A target channel or individual is required." });
+    return;
+  }
+
+  let tokenCipher = typeof existing?.tokenCipher === "string" ? existing.tokenCipher : "";
+  if (cleanToken) {
+    if (!isValidBotTokenFormat(cleanToken)) {
+      res.status(400).json({ error: "Slack Bot User OAuth Token must start with xoxb-." });
+      return;
+    }
+    try {
+      tokenCipher = encrypt({ botToken: cleanToken });
+    } catch (error) {
+      req.log.error({ err: error }, "Unable to encrypt Slack bot token");
+      res.status(503).json({ error: "Credential encryption is not available. Check project secret configuration." });
+      return;
+    }
+  } else if (!tokenCipher) {
+    res.status(400).json({ error: "Slack Bot User OAuth Token (xoxb-...) is required." });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const data: Json = {
+    ...(existing ?? {}),
+    id: recordId,
+    tenantId: input.tenantId,
+    tokenCipher,
+    targetType: input.targetType,
+    target: cleanTarget,
+    autoNotify: input.autoNotify,
+    minSeverity: input.minSeverity,
+    updatedAt: nowIso,
+  };
+  await saveRecord("slack_integration", recordId, input.tenantId, data);
+
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(
+    user.id,
+    input.tenantId,
+    existing ? "Updated Slack integration settings" : "Configured Slack integration",
+    `${input.targetType === "channel" ? "Channel" : "Individual"}: ${cleanTarget} (auto-notify: ${input.autoNotify ? `on, >= ${input.minSeverity}` : "off"})`,
+  );
+  res.json(UpsertSentinelSlackIntegrationResponse.parse(publicSlackIntegration(input.tenantId, data)));
+});
+
+router.delete("/sentinel/integrations/slack", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  await ensureDemoData();
+  const params = DeleteSentinelSlackIntegrationQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: "tenantId query parameter is required." });
+    return;
+  }
+  const { tenantId } = params.data;
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  await deleteRecord("slack_integration", `slack-${tenantId}`);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, tenantId, "Disconnected Slack integration", "Slack");
+  res.json(DeleteSentinelSlackIntegrationResponse.parse({ deleted: true }));
+});
+
+router.post("/sentinel/integrations/slack/test", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  await ensureDemoData();
+  const parsed = TestSentinelSlackIntegrationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+
+  const recordId = `slack-${input.tenantId}`;
+  const existing = await readRecord("slack_integration", recordId);
+  const suppliedToken = typeof input.botToken === "string" ? input.botToken.trim() : "";
+  if (suppliedToken && !requireRole(res, ["Admin"])) return;
+
+  let botToken = suppliedToken;
+  if (!botToken && existing?.tokenCipher) {
+    try {
+      botToken = stringValue(decrypt(existing.tokenCipher).botToken).trim();
+    } catch (error) {
+      req.log.error({ err: error }, "Unable to decrypt Slack bot token for test");
+      res.status(503).json({ error: "Stored Slack bot token could not be decrypted." });
+      return;
+    }
+  }
+  if (!botToken) {
+    res.status(400).json({ error: "Enter a Slack Bot User OAuth Token (xoxb-...) or save one first." });
+    return;
+  }
+
+  const targetType: SlackTargetType = input.targetType
+    ?? (existing?.targetType === "user" ? "user" : "channel");
+  const target = (input.target?.trim() || stringValue(existing?.target).trim());
+  if (!target) {
+    res.status(400).json({ error: "Enter a target channel or individual before sending a test message." });
+    return;
+  }
+
+  const outcome = await sendSlackTestMessage(safeRequest, {
+    botToken,
+    tenantName: stringValue(tenant.data.name, input.tenantId),
+    targetType,
+    target,
+  });
+
+  if (existing) {
+    await saveRecord("slack_integration", recordId, input.tenantId, {
+      ...existing,
+      workspaceName: outcome.workspaceName ?? existing.workspaceName ?? null,
+      botUser: outcome.botUser ?? existing.botUser ?? null,
+      lastTestedAt: new Date().toISOString(),
+      lastTestStatus: outcome.ok ? "Passed" : "Failed",
+      lastTestError: outcome.error,
+    });
+  }
+
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(
+    user.id,
+    input.tenantId,
+    outcome.ok ? "Sent Slack test message" : "Slack test message failed",
+    `${targetType === "channel" ? "Channel" : "Individual"}: ${target}`,
+  );
+  res.json(TestSentinelSlackIntegrationResponse.parse(outcome));
 });
 
 router.get("/sentinel/events", async (req, res): Promise<void> => {

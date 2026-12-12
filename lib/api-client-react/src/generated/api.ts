@@ -22,7 +22,10 @@ import type {
 import type {
   ConnectionTestResult,
   DeleteSentinelReport200,
+  DeleteSentinelSlackIntegration200,
+  DeleteSentinelSlackIntegrationParams,
   GetSentinelOverviewParams,
+  GetSentinelSlackIntegrationParams,
   HealthStatus,
   ListSentinelAlertsParams,
   ListSentinelEventsParams,
@@ -31,6 +34,7 @@ import type {
   ListSentinelRulesParams,
   ReportPreview,
   SentinelAlert,
+  SentinelAlertSlackDispatchInput,
   SentinelAlertUpdate,
   SentinelAppUser,
   SentinelAppUserUpdate,
@@ -43,6 +47,10 @@ import type {
   SentinelRule,
   SentinelRuleUpdate,
   SentinelSession,
+  SentinelSlackDeliveryResult,
+  SentinelSlackIntegration,
+  SentinelSlackIntegrationInput,
+  SentinelSlackTestInput,
   SentinelTenant,
   SentinelTenantInput,
   SyncRunResult,
@@ -1527,6 +1535,436 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateSentinelAlertMutationOptions(options));
+    }
+
+export const getSendSentinelAlertToSlackUrl = (id: string,) => {
+
+
+
+
+  return `/api/sentinel/alerts/${id}/slack`
+}
+
+/**
+ * @summary Dispatch a single alert to Slack
+ */
+export const sendSentinelAlertToSlack = async (id: string,
+    sentinelAlertSlackDispatchInput: SentinelAlertSlackDispatchInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelSlackDeliveryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelSlackDeliveryResult>(getSendSentinelAlertToSlackUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelAlertSlackDispatchInput)
+  }
+);}
+
+
+
+
+
+export const getSendSentinelAlertToSlackMutationKey = () => ['sendSentinelAlertToSlack'] as const;
+
+export const getSendSentinelAlertToSlackMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendSentinelAlertToSlack>>, TError,SendSentinelAlertToSlackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendSentinelAlertToSlack>>, TError,SendSentinelAlertToSlackMutationVariables, TContext> => {
+
+const mutationKey = getSendSentinelAlertToSlackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendSentinelAlertToSlack>>, SendSentinelAlertToSlackMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendSentinelAlertToSlack(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendSentinelAlertToSlackMutationResult = NonNullable<Awaited<ReturnType<typeof sendSentinelAlertToSlack>>>
+    export type SendSentinelAlertToSlackMutationBody = BodyType<SentinelAlertSlackDispatchInput>
+    export type SendSentinelAlertToSlackMutationError = ErrorType<unknown>
+    export type SendSentinelAlertToSlackMutationVariables = {id: string;data: BodyType<SentinelAlertSlackDispatchInput>}
+
+    /**
+ * @summary Dispatch a single alert to Slack
+ */
+export const useSendSentinelAlertToSlack = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendSentinelAlertToSlack>>, TError,SendSentinelAlertToSlackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendSentinelAlertToSlack>>,
+        TError,
+        SendSentinelAlertToSlackMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendSentinelAlertToSlackMutationOptions(options));
+    }
+
+export const getGetSentinelSlackIntegrationUrl = (params: GetSentinelSlackIntegrationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/integrations/slack?${stringifiedParams}` : `/api/sentinel/integrations/slack`
+}
+
+/**
+ * @summary Get Slack integration settings for a tenant
+ */
+export const getSentinelSlackIntegration = async (params: GetSentinelSlackIntegrationParams, options?: Parameters<typeof customFetch>[1]): Promise<SentinelSlackIntegration> => {
+
+  return customFetch<SentinelSlackIntegration>(getGetSentinelSlackIntegrationUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSentinelSlackIntegrationQueryKey = (params?: GetSentinelSlackIntegrationParams,) => {
+    return [
+    `/api/sentinel/integrations/slack`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSentinelSlackIntegrationQueryOptions = <TData = Awaited<ReturnType<typeof getSentinelSlackIntegration>>, TError = ErrorType<unknown>>(params: GetSentinelSlackIntegrationParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelSlackIntegration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSentinelSlackIntegrationQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSentinelSlackIntegration>>> = ({ signal }) => getSentinelSlackIntegration(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSentinelSlackIntegration>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSentinelSlackIntegrationQueryResult = NonNullable<Awaited<ReturnType<typeof getSentinelSlackIntegration>>>
+export type GetSentinelSlackIntegrationQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get Slack integration settings for a tenant
+ */
+
+export function useGetSentinelSlackIntegration<TData = Awaited<ReturnType<typeof getSentinelSlackIntegration>>, TError = ErrorType<unknown>>(
+ params: GetSentinelSlackIntegrationParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelSlackIntegration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSentinelSlackIntegrationQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpsertSentinelSlackIntegrationUrl = () => {
+
+
+
+
+  return `/api/sentinel/integrations/slack`
+}
+
+/**
+ * @summary Create or update Slack integration settings for a tenant
+ */
+export const upsertSentinelSlackIntegration = async (sentinelSlackIntegrationInput: SentinelSlackIntegrationInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelSlackIntegration> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelSlackIntegration>(getUpsertSentinelSlackIntegrationUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelSlackIntegrationInput)
+  }
+);}
+
+
+
+
+
+export const getUpsertSentinelSlackIntegrationMutationKey = () => ['upsertSentinelSlackIntegration'] as const;
+
+export const getUpsertSentinelSlackIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>, TError,UpsertSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>, TError,UpsertSentinelSlackIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getUpsertSentinelSlackIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>, UpsertSentinelSlackIntegrationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  upsertSentinelSlackIntegration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpsertSentinelSlackIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>>
+    export type UpsertSentinelSlackIntegrationMutationBody = BodyType<SentinelSlackIntegrationInput>
+    export type UpsertSentinelSlackIntegrationMutationError = ErrorType<unknown>
+    export type UpsertSentinelSlackIntegrationMutationVariables = {data: BodyType<SentinelSlackIntegrationInput>}
+
+    /**
+ * @summary Create or update Slack integration settings for a tenant
+ */
+export const useUpsertSentinelSlackIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>, TError,UpsertSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof upsertSentinelSlackIntegration>>,
+        TError,
+        UpsertSentinelSlackIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpsertSentinelSlackIntegrationMutationOptions(options));
+    }
+
+export const getDeleteSentinelSlackIntegrationUrl = (params: DeleteSentinelSlackIntegrationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/integrations/slack?${stringifiedParams}` : `/api/sentinel/integrations/slack`
+}
+
+/**
+ * @summary Disconnect Slack integration for a tenant
+ */
+export const deleteSentinelSlackIntegration = async (params: DeleteSentinelSlackIntegrationParams, options?: Parameters<typeof customFetch>[1]): Promise<DeleteSentinelSlackIntegration200> => {
+
+  return customFetch<DeleteSentinelSlackIntegration200>(getDeleteSentinelSlackIntegrationUrl(params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSentinelSlackIntegrationMutationKey = () => ['deleteSentinelSlackIntegration'] as const;
+
+export const getDeleteSentinelSlackIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>, TError,DeleteSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>, TError,DeleteSentinelSlackIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSentinelSlackIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>, DeleteSentinelSlackIntegrationMutationVariables> = (props) => {
+          const {params} = props ?? {};
+
+          return  deleteSentinelSlackIntegration(params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSentinelSlackIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>>
+
+    export type DeleteSentinelSlackIntegrationMutationError = ErrorType<unknown>
+    export type DeleteSentinelSlackIntegrationMutationVariables = {params: DeleteSentinelSlackIntegrationParams}
+
+    /**
+ * @summary Disconnect Slack integration for a tenant
+ */
+export const useDeleteSentinelSlackIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>, TError,DeleteSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSentinelSlackIntegration>>,
+        TError,
+        DeleteSentinelSlackIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSentinelSlackIntegrationMutationOptions(options));
+    }
+
+export const getTestSentinelSlackIntegrationUrl = () => {
+
+
+
+
+  return `/api/sentinel/integrations/slack/test`
+}
+
+/**
+ * @summary Validate Slack bot token and send a test alert message
+ */
+export const testSentinelSlackIntegration = async (sentinelSlackTestInput: SentinelSlackTestInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelSlackDeliveryResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelSlackDeliveryResult>(getTestSentinelSlackIntegrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelSlackTestInput)
+  }
+);}
+
+
+
+
+
+export const getTestSentinelSlackIntegrationMutationKey = () => ['testSentinelSlackIntegration'] as const;
+
+export const getTestSentinelSlackIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testSentinelSlackIntegration>>, TError,TestSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof testSentinelSlackIntegration>>, TError,TestSentinelSlackIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getTestSentinelSlackIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testSentinelSlackIntegration>>, TestSentinelSlackIntegrationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  testSentinelSlackIntegration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestSentinelSlackIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof testSentinelSlackIntegration>>>
+    export type TestSentinelSlackIntegrationMutationBody = BodyType<SentinelSlackTestInput>
+    export type TestSentinelSlackIntegrationMutationError = ErrorType<unknown>
+    export type TestSentinelSlackIntegrationMutationVariables = {data: BodyType<SentinelSlackTestInput>}
+
+    /**
+ * @summary Validate Slack bot token and send a test alert message
+ */
+export const useTestSentinelSlackIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testSentinelSlackIntegration>>, TError,TestSentinelSlackIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof testSentinelSlackIntegration>>,
+        TError,
+        TestSentinelSlackIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestSentinelSlackIntegrationMutationOptions(options));
     }
 
 export const getListSentinelEventsUrl = (params: ListSentinelEventsParams,) => {

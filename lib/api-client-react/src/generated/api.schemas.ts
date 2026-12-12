@@ -314,6 +314,132 @@ export interface SentinelAppUserUpdate {
   tenantIds: string[];
 }
 
+export type SentinelSlackIntegrationTargetType = typeof SentinelSlackIntegrationTargetType[keyof typeof SentinelSlackIntegrationTargetType];
+
+
+export const SentinelSlackIntegrationTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export type SentinelSlackIntegrationMinSeverity = typeof SentinelSlackIntegrationMinSeverity[keyof typeof SentinelSlackIntegrationMinSeverity];
+
+
+export const SentinelSlackIntegrationMinSeverity = {
+  Critical: 'Critical',
+  High: 'High',
+  Medium: 'Medium',
+  Low: 'Low',
+  Info: 'Info',
+} as const;
+
+export interface SentinelSlackIntegration {
+  tenantId: string;
+  configured: boolean;
+  hasBotToken: boolean;
+  targetType: SentinelSlackIntegrationTargetType;
+  target: string;
+  autoNotify: boolean;
+  minSeverity: SentinelSlackIntegrationMinSeverity;
+  /** @nullable */
+  workspaceName?: string | null;
+  /** @nullable */
+  botUser?: string | null;
+  /** @nullable */
+  lastTestedAt?: string | null;
+  /** @nullable */
+  lastTestStatus?: string | null;
+  /** @nullable */
+  lastTestError?: string | null;
+  /** @nullable */
+  updatedAt?: string | null;
+}
+
+export type SentinelSlackIntegrationInputTargetType = typeof SentinelSlackIntegrationInputTargetType[keyof typeof SentinelSlackIntegrationInputTargetType];
+
+
+export const SentinelSlackIntegrationInputTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export type SentinelSlackIntegrationInputMinSeverity = typeof SentinelSlackIntegrationInputMinSeverity[keyof typeof SentinelSlackIntegrationInputMinSeverity];
+
+
+export const SentinelSlackIntegrationInputMinSeverity = {
+  Critical: 'Critical',
+  High: 'High',
+  Medium: 'Medium',
+  Low: 'Low',
+  Info: 'Info',
+} as const;
+
+export interface SentinelSlackIntegrationInput {
+  /** @minLength 1 */
+  tenantId: string;
+  botToken?: string;
+  targetType: SentinelSlackIntegrationInputTargetType;
+  /** @minLength 1 */
+  target: string;
+  autoNotify: boolean;
+  minSeverity: SentinelSlackIntegrationInputMinSeverity;
+}
+
+export type SentinelSlackTestInputTargetType = typeof SentinelSlackTestInputTargetType[keyof typeof SentinelSlackTestInputTargetType];
+
+
+export const SentinelSlackTestInputTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export interface SentinelSlackTestInput {
+  /** @minLength 1 */
+  tenantId: string;
+  botToken?: string;
+  targetType?: SentinelSlackTestInputTargetType;
+  target?: string;
+}
+
+export type SentinelAlertSlackDispatchInputTargetType = typeof SentinelAlertSlackDispatchInputTargetType[keyof typeof SentinelAlertSlackDispatchInputTargetType];
+
+
+export const SentinelAlertSlackDispatchInputTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export interface SentinelAlertSlackDispatchInput {
+  targetType?: SentinelAlertSlackDispatchInputTargetType;
+  target?: string;
+  note?: string;
+}
+
+export type SentinelSlackDeliveryResultTargetType = typeof SentinelSlackDeliveryResultTargetType[keyof typeof SentinelSlackDeliveryResultTargetType];
+
+
+export const SentinelSlackDeliveryResultTargetType = {
+  channel: 'channel',
+  user: 'user',
+} as const;
+
+export interface SentinelSlackDeliveryResult {
+  ok: boolean;
+  targetType: SentinelSlackDeliveryResultTargetType;
+  target: string;
+  /** @nullable */
+  resolvedChannel?: string | null;
+  /** @nullable */
+  workspaceName?: string | null;
+  /** @nullable */
+  botUser?: string | null;
+  /** @nullable */
+  messageTs?: string | null;
+  message: string;
+  /** @nullable */
+  error?: string | null;
+}
+
 export type UpdateSentinelUserParams = {
 userId: string;
 };
@@ -336,6 +462,18 @@ tenantId: string;
 
 export type ListSentinelAlertsParams = {
 tenantId: string;
+};
+
+export type GetSentinelSlackIntegrationParams = {
+tenantId: string;
+};
+
+export type DeleteSentinelSlackIntegrationParams = {
+tenantId: string;
+};
+
+export type DeleteSentinelSlackIntegration200 = {
+  deleted: boolean;
 };
 
 export type ListSentinelEventsParams = {
