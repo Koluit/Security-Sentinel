@@ -197,16 +197,16 @@ function isPrivateAddress(address: string): boolean {
     normalized.startsWith("fea") || normalized.startsWith("feb");
 }
 
-async function resolvePublicHost(hostname: string): Promise<{ address: string; family: number }> {
+async function resolvePublicHost(hostname: string): Promise<Array<{ address: string; family: number }>> {
   if (isIP(hostname)) {
     if (isPrivateAddress(hostname)) throw new Error("Private or reserved network addresses are not allowed");
-    return { address: hostname, family: isIP(hostname) };
+    return [{ address: hostname, family: isIP(hostname) }];
   }
   const results = await lookup(hostname, { all: true, verbatim: true });
   if (results.length === 0 || results.some((item) => isPrivateAddress(item.address))) {
     throw new Error("Host resolves to a private or reserved network address");
   }
-  return { address: results[0].address, family: results[0].family };
+  return results.map((item) => ({ address: item.address, family: item.family }));
 }
 
 async function safeRequest(urlText: string, options: SafeRequestOptions = {}): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
@@ -229,7 +229,13 @@ async function safeRequest(urlText: string, options: SafeRequestOptions = {}): P
         headers: options.headers,
         servername: url.hostname,
         timeout: 10_000,
-        lookup: (_hostname, _lookupOptions, callback) => callback(null, resolved.address, resolved.family),
+        lookup: (_hostname, lookupOptions, callback) => {
+          if (lookupOptions.all) {
+            callback(null, resolved);
+          } else {
+            callback(null, resolved[0].address, resolved[0].family);
+          }
+        },
       },
       (response) => {
         const chunks: Buffer[] = [];
@@ -626,7 +632,13 @@ router.post("/sentinel/tenants/:id/test-connection", async (req, res): Promise<v
     restStatus = "Not tested — OAuth access token unavailable";
   } else {
     try {
-      const restUrl = `${restBase.replace(/\/+$/, "")}/ccx/api/privacy/v1/${encodeURIComponent(stringValue(tenant.data.tenantId))}?limit=1`;
+      const to = new Date().toISOString();
+      const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const query = new URLSearchParams({ from, to, limit: "1" }).toString();
+      const cleanBase = restBase.replace(/\/+$/, "");
+      const restUrl = cleanBase.includes("/ccx/api/privacy/")
+        ? `${cleanBase.replace(/\/activityLogging$/, "")}/activityLogging?${query}`
+        : `${cleanBase}/ccx/api/privacy/v1/${encodeURIComponent(stringValue(tenant.data.tenantId))}/activityLogging?${query}`;
       const result = await authenticatedRequest(tenant.data, tenant.recordId, restUrl, { headers: { accept: "application/json" } });
       restStatus = result.status >= 200 && result.status < 300
         ? `Passed — HTTP ${result.status}`
