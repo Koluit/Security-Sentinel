@@ -27,6 +27,7 @@ import {
   meetsMinSeverity,
   sendSlackAlertMessage,
   sendSlackTestMessage,
+  type SafeRequestFn,
   type SlackAlertPayload,
   type SlackTargetType,
 } from "../lib/slack";
@@ -90,55 +91,90 @@ import {
 } from "@workspace/api-zod";
 
 type Json = Record<string, unknown>;
-type SentinelRole = "Admin" | "Analyst" | "Viewer";
+export type SentinelRole = "Admin" | "Analyst" | "Viewer";
 type SafeRequestOptions = {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
 };
 
+export interface SentinelRecordStore {
+  saveRecord(kind: string, id: string, tenantId: string | null, data: Json): Promise<void>;
+  readRecords(kind: string, tenantId?: string): Promise<Json[]>;
+  readRecord(kind: string, id: string): Promise<Json | undefined>;
+  deleteRecord(kind: string, id: string): Promise<void>;
+  listReportRows?(tenantId: string): Promise<Array<{ id: string; data: Json }>>;
+}
+
+export interface SentinelRouterDeps {
+  store?: SentinelRecordStore;
+  requestFn?: SafeRequestFn;
+  getAuth?: (req: Request) => { userId: string | null };
+  ensureUserRole?: (userId: string) => Promise<SentinelRole>;
+}
+
+const demoTenantId = "demo";
+const severityNames = ["Critical", "High", "Medium", "Low", "Info"] as const;
+
+const defaultStore: SentinelRecordStore = {
+  async saveRecord(kind: string, id: string, tenantId: string | null, data: Json): Promise<void> {
+    await db
+      .insert(sentinelRecordsTable)
+      .values({ id, kind, tenantId, data })
+      .onConflictDoUpdate({
+        target: sentinelRecordsTable.id,
+        set: { kind, tenantId, data, updatedAt: new Date() },
+      });
+  },
+  async readRecords(kind: string, tenantId?: string): Promise<Json[]> {
+    const conditions = tenantId
+      ? and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.tenantId, tenantId))
+      : eq(sentinelRecordsTable.kind, kind);
+    const rows = await db.select({ data: sentinelRecordsTable.data }).from(sentinelRecordsTable).where(conditions);
+    return rows.map((row) => row.data);
+  },
+  async readRecord(kind: string, id: string): Promise<Json | undefined> {
+    const [row] = await db
+      .select({ data: sentinelRecordsTable.data })
+      .from(sentinelRecordsTable)
+      .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)))
+      .limit(1);
+    return row?.data;
+  },
+  async deleteRecord(kind: string, id: string): Promise<void> {
+    await db
+      .delete(sentinelRecordsTable)
+      .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)));
+  },
+  async listReportRows(tenantId: string): Promise<Array<{ id: string; data: Json }>> {
+    return await db
+      .select({ id: sentinelRecordsTable.id, data: sentinelRecordsTable.data })
+      .from(sentinelRecordsTable)
+      .where(and(eq(sentinelRecordsTable.kind, "report"), eq(sentinelRecordsTable.tenantId, tenantId)));
+  },
+};
+
+export function createSentinelRouter(deps: SentinelRouterDeps = {}): IRouter {
 const router: IRouter = Router();
 const tokenCache = new Map<string, { value: string; expiresAt: number }>();
 const requestWindows = new Map<string, { startedAt: number; count: number }>();
 const userLabelCache = new Map<string, { label: string | null; expiresAt: number }>();
-const demoTenantId = "demo";
-const severityNames = ["Critical", "High", "Medium", "Low", "Info"] as const;
+const store = deps.store ?? defaultStore;
+const saveRecord = store.saveRecord.bind(store);
+const readRecords = store.readRecords.bind(store);
+const readRecord = store.readRecord.bind(store);
+const deleteRecord = store.deleteRecord.bind(store);
+const listReportRows = store.listReportRows
+  ? store.listReportRows.bind(store)
+  : async (tenantId: string) => {
+      const reports = await readRecords("report", tenantId);
+      return reports.map((data) => ({ id: `report-${stringValue(data.id)}`, data }));
+    };
+const httpRequest: SafeRequestFn = deps.requestFn ?? safeRequest;
+const getAuthFn = deps.getAuth ?? ((req: Request) => getAuth(req));
 
 function nowMinus(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-}
-
-async function saveRecord(kind: string, id: string, tenantId: string | null, data: Json): Promise<void> {
-  await db
-    .insert(sentinelRecordsTable)
-    .values({ id, kind, tenantId, data })
-    .onConflictDoUpdate({
-      target: sentinelRecordsTable.id,
-      set: { kind, tenantId, data, updatedAt: new Date() },
-    });
-}
-
-async function readRecords(kind: string, tenantId?: string): Promise<Json[]> {
-  const conditions = tenantId
-    ? and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.tenantId, tenantId))
-    : eq(sentinelRecordsTable.kind, kind);
-  const rows = await db.select({ data: sentinelRecordsTable.data }).from(sentinelRecordsTable).where(conditions);
-  return rows.map((row) => row.data);
-}
-
-async function readRecord(kind: string, id: string): Promise<Json | undefined> {
-  const [row] = await db
-    .select({ data: sentinelRecordsTable.data })
-    .from(sentinelRecordsTable)
-    .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)))
-    .limit(1);
-  return row?.data;
-}
-
-async function deleteRecord(kind: string, id: string): Promise<void> {
-  await db
-    .delete(sentinelRecordsTable)
-    .where(and(eq(sentinelRecordsTable.kind, kind), eq(sentinelRecordsTable.id, id)));
 }
 
 function stringValue(value: unknown, fallback = ""): string {
@@ -342,7 +378,7 @@ async function requestAccessToken(tenant: Json, tenantRecordId: string): Promise
     client_id: clientId,
     client_secret: clientSecret,
   }).toString();
-  const result = await safeRequest(endpoint, {
+  const result = await httpRequest(endpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body,
@@ -366,11 +402,11 @@ async function authenticatedRequest(
 ): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
   const token = await requestAccessToken(tenant, tenantRecordId);
   const headers = { ...options.headers, authorization: `Bearer ${token}` };
-  let result = await safeRequest(url, { ...options, headers });
+  let result = await httpRequest(url, { ...options, headers });
   if (result.status === 401) {
     tokenCache.delete(tenantRecordId);
     const refreshed = await requestAccessToken(tenant, tenantRecordId);
-    result = await safeRequest(url, {
+    result = await httpRequest(url, {
       ...options,
       headers: { ...options.headers, authorization: `Bearer ${refreshed}` },
     });
@@ -430,12 +466,14 @@ async function ensureUserRole(userId: string): Promise<SentinelRole> {
 
 async function requireSentinelAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const auth = getAuth(req);
+    const auth = getAuthFn(req);
     if (!auth.userId) {
       res.status(401).json({ error: "Sign in to access Security Sentinel." });
       return;
     }
-    const role = await ensureUserRole(auth.userId);
+    const role = deps.ensureUserRole
+      ? await deps.ensureUserRole(auth.userId)
+      : await ensureUserRole(auth.userId);
     res.locals.sentinelUser = { id: auth.userId, role };
     next();
   } catch (error) {
@@ -726,7 +764,7 @@ router.post("/sentinel/tenants/:id/test-connection", async (req, res): Promise<v
         : credentials.isuUsername && credentials.isuPassword
           ? { authorization: `Basic ${Buffer.from(`${credentials.isuUsername}:${credentials.isuPassword}`).toString("base64")}` }
           : {};
-      const result = await safeRequest(stringValue(wsdl.wsdlUrl), { headers: { ...auth, accept: "text/xml, application/xml" } });
+      const result = await httpRequest(stringValue(wsdl.wsdlUrl), { headers: { ...auth, accept: "text/xml, application/xml" } });
       soapStatus = result.status >= 200 && result.status < 300
         ? `Passed — WSDL reachable (HTTP ${result.status})`
         : `Failed — WSDL returned HTTP ${result.status}`;
@@ -809,7 +847,7 @@ async function fetchLiveRowsForSource(
         password: stringValue(credentials.isuPassword),
         tenantId: stringValue(tenant.data.tenantId),
       });
-      const isuResult = await safeRequest(soapEndpoint, {
+      const isuResult = await httpRequest(soapEndpoint, {
         method: "POST",
         headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
         body: wsseEnvelope,
@@ -843,7 +881,7 @@ async function fetchLiveRowsForSource(
   }
   const result = token
     ? await authenticatedRequest(tenant.data, tenant.recordId, endpoint.toString(), { headers: { accept: "application/json, application/xml, text/xml" } })
-    : await safeRequest(endpoint.toString(), { headers });
+    : await httpRequest(endpoint.toString(), { headers });
   if (result.status < 200 || result.status >= 300) {
     throw new Error(`Report request returned HTTP ${result.status}`);
   }
@@ -1062,7 +1100,7 @@ async function notifySlackForNewAlerts(tenantId: string, newAlerts: Json[]): Pro
     let sent = 0;
     let failed = 0;
     for (const alert of eligible.slice(0, 10)) {
-      const outcome = await sendSlackAlertMessage(safeRequest, {
+      const outcome = await sendSlackAlertMessage(httpRequest, {
         botToken,
         tenantName,
         targetType,
@@ -1179,10 +1217,7 @@ router.post("/sentinel/tenants/:id/sync", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Tenant not found." });
     return;
   }
-  const reportRows = await db
-    .select({ id: sentinelRecordsTable.id, data: sentinelRecordsTable.data })
-    .from(sentinelRecordsTable)
-    .where(and(eq(sentinelRecordsTable.kind, "report"), eq(sentinelRecordsTable.tenantId, id)));
+  const reportRows = await listReportRows(id);
 
   const results = [];
   for (const row of reportRows) {
@@ -1551,7 +1586,7 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
             headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
             body: envelope,
           })
-        : await safeRequest(soapEndpoint, {
+        : await httpRequest(soapEndpoint, {
             method: "POST",
             headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
             body: envelope,
@@ -1579,7 +1614,7 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
     }
 
     // Custom RaaS Report
-    const wsdlResult = await safeRequest(stringValue(report.wsdlUrl), { headers: { accept: "text/xml, application/xml" } });
+    const wsdlResult = await httpRequest(stringValue(report.wsdlUrl), { headers: { accept: "text/xml, application/xml" } });
     if (wsdlResult.status < 200 || wsdlResult.status >= 300) {
       res.status(502).json({ error: `WSDL request returned HTTP ${wsdlResult.status}` });
       return;
@@ -1615,7 +1650,7 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
           body: envelope,
         });
       } else {
-        result = await safeRequest(soapEndpoint, {
+        result = await httpRequest(soapEndpoint, {
           method: "POST",
           headers: { ...headers, "content-type": "text/xml; charset=utf-8", soapaction: operation },
           body: envelope,
@@ -1623,7 +1658,7 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
       }
     } else {
       if (token) result = await authenticatedRequest(tenant.data, `tenant-${tenantId}`, endpoint.toString(), { headers: { accept: "application/json, application/xml, text/xml" } });
-      else result = await safeRequest(endpoint.toString(), { headers });
+      else result = await httpRequest(endpoint.toString(), { headers });
     }
     if (result.status < 200 || result.status >= 300) {
       res.status(502).json({ error: `Report request returned HTTP ${result.status}` });
@@ -1765,7 +1800,7 @@ router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
   const tenantName = stringValue(tenant?.data.name, tenantId);
   const user = res.locals.sentinelUser as { id: string };
   const sentByLabel = await resolveUserDisplayLabel(user.id);
-  const outcome = await sendSlackAlertMessage(safeRequest, {
+  const outcome = await sendSlackAlertMessage(httpRequest, {
     botToken,
     tenantName,
     targetType,
@@ -1951,7 +1986,7 @@ router.post("/sentinel/integrations/slack/test", async (req, res): Promise<void>
     return;
   }
 
-  const outcome = await sendSlackTestMessage(safeRequest, {
+  const outcome = await sendSlackTestMessage(httpRequest, {
     botToken,
     tenantName: stringValue(tenant.data.name, input.tenantId),
     targetType,
@@ -2147,7 +2182,7 @@ router.post("/sentinel/integrations/llm/test", async (req, res): Promise<void> =
     || (existingProvider === provider ? stringValue(existing?.model).trim() : "")
     || DEFAULT_LLM_MODELS[provider];
 
-  const outcome = await testLlmConnection(safeRequest, {
+  const outcome = await testLlmConnection(httpRequest, {
     provider,
     model,
     apiKey,
@@ -2220,4 +2255,8 @@ router.patch("/sentinel/recommendations/:id", async (req, res): Promise<void> =>
   res.json(UpdateSentinelRecommendationResponse.parse(updated));
 });
 
+  return router;
+}
+
+const router: IRouter = createSentinelRouter();
 export default router;
