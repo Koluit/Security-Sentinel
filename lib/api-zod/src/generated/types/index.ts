@@ -7,9 +7,12 @@
  */
 
 export * from './connectionTestResult';
+export * from './deleteSentinelLlmIntegration200';
+export * from './deleteSentinelLlmIntegrationParams';
 export * from './deleteSentinelReport200';
 export * from './deleteSentinelSlackIntegration200';
 export * from './deleteSentinelSlackIntegrationParams';
+export * from './getSentinelLlmIntegrationParams';
 export * from './getSentinelOverviewParams';
 export * from './getSentinelSlackIntegrationParams';
 export * from './healthStatus';
@@ -31,6 +34,14 @@ export * from './sentinelAppUserUpdate';
 export * from './sentinelAppUserUpdateRole';
 export * from './sentinelEvent';
 export * from './sentinelEventRawPayload';
+export * from './sentinelLlmIntegration';
+export * from './sentinelLlmIntegrationInput';
+export * from './sentinelLlmIntegrationInputProvider';
+export * from './sentinelLlmIntegrationProvider';
+export * from './sentinelLlmTestInput';
+export * from './sentinelLlmTestInputProvider';
+export * from './sentinelLlmTestResult';
+export * from './sentinelLlmTestResultProvider';
 export * from './sentinelOverview';
 export * from './sentinelOverviewAlertsBySeverity';
 export * from './sentinelRecommendation';

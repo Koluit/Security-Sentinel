@@ -540,6 +540,90 @@ export const TestSentinelSlackIntegrationResponse = zod.object({
 })
 
 
+/**
+ * @summary Get LLM provider integration settings for a tenant
+ */
+export const GetSentinelLlmIntegrationQueryParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const GetSentinelLlmIntegrationResponse = zod.object({
+  "tenantId": zod.string(),
+  "configured": zod.boolean(),
+  "hasApiKey": zod.boolean(),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']),
+  "model": zod.string(),
+  "aiEnabled": zod.boolean(),
+  "lastTestedAt": zod.string().nullish(),
+  "lastTestStatus": zod.string().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "updatedAt": zod.string().nullish()
+})
+
+
+/**
+ * @summary Create or update LLM provider integration settings for a tenant
+ */
+
+
+
+
+export const UpsertSentinelLlmIntegrationBody = zod.object({
+  "tenantId": zod.string().min(1),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']),
+  "model": zod.string().min(1),
+  "apiKey": zod.string().optional(),
+  "aiEnabled": zod.boolean()
+})
+
+export const UpsertSentinelLlmIntegrationResponse = zod.object({
+  "tenantId": zod.string(),
+  "configured": zod.boolean(),
+  "hasApiKey": zod.boolean(),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']),
+  "model": zod.string(),
+  "aiEnabled": zod.boolean(),
+  "lastTestedAt": zod.string().nullish(),
+  "lastTestStatus": zod.string().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "updatedAt": zod.string().nullish()
+})
+
+
+/**
+ * @summary Disconnect LLM provider integration for a tenant
+ */
+export const DeleteSentinelLlmIntegrationQueryParams = zod.object({
+  "tenantId": zod.coerce.string()
+})
+
+export const DeleteSentinelLlmIntegrationResponse = zod.object({
+  "deleted": zod.boolean()
+})
+
+
+/**
+ * @summary Validate LLM provider API key connectivity
+ */
+
+
+
+export const TestSentinelLlmIntegrationBody = zod.object({
+  "tenantId": zod.string().min(1),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']).optional(),
+  "model": zod.string().optional(),
+  "apiKey": zod.string().optional()
+})
+
+export const TestSentinelLlmIntegrationResponse = zod.object({
+  "ok": zod.boolean(),
+  "provider": zod.enum(['openai', 'anthropic', 'gemini']),
+  "model": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullish()
+})
+
+
 export const ListSentinelEventsQueryParams = zod.object({
   "tenantId": zod.coerce.string()
 })

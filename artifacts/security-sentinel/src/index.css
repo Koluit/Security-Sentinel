@@ -370,6 +370,7 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .inline-hint { margin-left: 8px; color: #568063; font-weight: 500; font-size: 9px; }
 .field-help { color: #8b9187; font-size: 9px; font-weight: 400; line-height: 1.45; }
 .segmented-control { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border: 1px solid #dedbd0; border-radius: 8px; background: #f7f5ed; max-width: 320px; }
+.segmented-three { grid-template-columns: repeat(3, 1fr); max-width: 500px; width: 100%; }
 .segmented-compact { max-width: 100%; width: 100%; }
 .segmented-option { height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #757c73; font-size: 10px; font-weight: 500; transition: background .16s, color .16s; }
 .segmented-option:disabled { opacity: .6; cursor: not-allowed; }
@@ -446,3 +447,18 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .dark .slack-history-time, .dark .slack-history-heading, .dark .slack-history-meta { color: #94a396; }
 .dark .slack-history-meta strong { color: #dce8dc; }
 .dark .slack-history-error { color: #f09d93; }
+.integrations-switcher { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.integrations-tab-pill { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px; font: 500 8px var(--app-font-mono); letter-spacing: .3px; }
+.integrations-tab-pill-on { color: #366549; background: #e3eee4; }
+.integrations-tab-pill-off { color: #83887e; background: #ebe8dc; }
+.model-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.model-preset-chip { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid #dedbd0; border-radius: 5px; background: #faf8f1; color: #616d64; font: 500 9px var(--app-font-mono); transition: border-color .15s, background .15s, color .15s; }
+.model-preset-chip:hover:not(:disabled) { border-color: #8ca794; color: #285c49; background: #f1f6f1; }
+.model-preset-chip:disabled { opacity: .6; cursor: not-allowed; }
+.model-preset-active { border-color: #5d886b; background: #e8f1e9; color: #234d3c; }
+.dark .integrations-tab-pill-on { color: #a7dbb1; background: #1f3728; }
+.dark .integrations-tab-pill-off { color: #9aa99d; background: #26332c; }
+.dark .model-preset-chip { border-color: #344239; background: #1c2722; color: #a5b4a8; }
+.dark .model-preset-chip:hover:not(:disabled) { border-color: #6a9c7a; color: #dce8dc; background: #23332a; }
+.dark .model-preset-active { border-color: #6a9c7a; background: #253b2e; color: #dce8dc; }
+@media (max-width: 600px) { .segmented-three { grid-template-columns: 1fr; } }

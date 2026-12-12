@@ -58,7 +58,7 @@ const pageCopy: Record<string, { eyebrow: string; title: string; description: st
   '/recommendations': { eyebrow: 'SECURITY POSTURE', title: 'Recommendations', description: 'Practical improvements, ranked by impact and effort.' },
   '/data-sources': { eyebrow: 'COLLECTORS', title: 'Data sources', description: 'Scheduled reports are the foundation of your visibility.' },
   '/connections': { eyebrow: 'WORKDAY TENANTS', title: 'Connections', description: 'Connect securely to your Workday environments.' },
-  '/integrations': { eyebrow: 'ALERT DELIVERY', title: 'Integrations', description: 'Configure Slack channels and direct messages for security alerts.' },
+  '/integrations': { eyebrow: 'ALERT DELIVERY & AI', title: 'Integrations', description: 'Configure Slack alert delivery and AI / LLM provider credentials for your tenant.' },
   '/rules': { eyebrow: 'DETECTION LOGIC', title: 'Detection rules', description: 'Tune the signals that deserve your attention.' },
   '/settings': { eyebrow: 'WORKSPACE', title: 'Tenant settings', description: 'Manage tenant endpoints and connection configuration.' },
   '/settings/users': { eyebrow: 'ACCESS CONTROL', title: 'Users & roles', description: 'Manage the app roles and tenant access assigned to each team member.' },

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetSentinelLlmIntegrationQueryKey,
   getGetSentinelSlackIntegrationQueryKey,
   useDeleteSentinelSlackIntegration,
+  useGetSentinelLlmIntegration,
   useGetSentinelSlackIntegration,
   useTestSentinelSlackIntegration,
   useUpsertSentinelSlackIntegration,
@@ -16,10 +18,14 @@ import {
   LockKeyhole,
   MessageSquare,
   Send,
+  Sparkles,
   Trash2,
   User,
   XCircle,
 } from "lucide-react";
+import LlmIntegrationSection from "./llm-integration-section";
+
+type IntegrationTab = "slack" | "llm";
 
 type SlackTargetType = "channel" | "user";
 type SlackSeverity = "Critical" | "High" | "Medium" | "Low" | "Info";
@@ -53,6 +59,7 @@ export default function IntegrationsPage({
   const qc = useQueryClient();
   const isAdmin = role === "Admin";
   const canTest = role === "Admin" || role === "Analyst";
+  const [activeTab, setActiveTab] = useState<IntegrationTab>("slack");
 
   const slackQuery = useGetSentinelSlackIntegration(
     { tenantId },
@@ -63,11 +70,21 @@ export default function IntegrationsPage({
       },
     },
   );
+  const llmQuery = useGetSentinelLlmIntegration(
+    { tenantId },
+    {
+      query: {
+        enabled: !!tenantId,
+        queryKey: getGetSentinelLlmIntegrationQueryKey({ tenantId }),
+      },
+    },
+  );
   const upsert = useUpsertSentinelSlackIntegration();
   const testSlack = useTestSentinelSlackIntegration();
   const disconnect = useDeleteSentinelSlackIntegration();
 
   const config = slackQuery.data;
+  const llmConfig = llmQuery.data;
 
   const [botToken, setBotToken] = useState("");
   const [targetType, setTargetType] = useState<SlackTargetType>("channel");
@@ -105,7 +122,7 @@ export default function IntegrationsPage({
         <div className="empty-state">
           <div className="empty-icon"><MessageSquare size={20} /></div>
           <strong>Select a tenant first</strong>
-          <span>Choose a Workday tenant to configure Slack alert delivery.</span>
+          <span>Choose a Workday tenant to configure Slack alert delivery and AI / LLM provider integrations.</span>
         </div>
       </div>
     );
@@ -233,18 +250,62 @@ export default function IntegrationsPage({
 
   return (
     <>
-      <div className="connection-banner">
-        <div className="connection-shield"><MessageSquare size={20} /></div>
-        <div>
-          <strong>Slack alert delivery for {tenantName || tenantId}</strong>
-          <span>
-            Route newly detected Workday security alerts automatically during sync, or dispatch individual alerts on demand from the Alerts drawer to a channel or direct message.
-          </span>
+      <div className="integrations-switcher">
+        <div className="filter-tabs" role="tablist" aria-label="Tenant integrations">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "slack"}
+            data-testid="tab-integration-slack"
+            className={`filter-tab ${activeTab === "slack" ? "filter-active" : ""}`}
+            onClick={() => setActiveTab("slack")}
+          >
+            <MessageSquare size={13} />
+            Slack Alert Delivery
+            <span className={`integrations-tab-pill ${config?.configured ? "integrations-tab-pill-on" : "integrations-tab-pill-off"}`}>
+              {config?.configured ? "Connected" : "Off"}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "llm"}
+            data-testid="tab-integration-llm"
+            className={`filter-tab ${activeTab === "llm" ? "filter-active" : ""}`}
+            onClick={() => setActiveTab("llm")}
+          >
+            <Sparkles size={13} />
+            AI / LLM Provider
+            <span className={`integrations-tab-pill ${llmConfig?.configured ? "integrations-tab-pill-on" : "integrations-tab-pill-off"}`}>
+              {llmConfig?.configured ? (llmConfig.aiEnabled ? "Active" : "Paused") : "Off"}
+            </span>
+          </button>
         </div>
-        <span className="connection-lock">
-          {config?.configured ? "CONNECTED" : "NOT CONFIGURED"}
-        </span>
       </div>
+
+      {activeTab === "llm" ? (
+        <LlmIntegrationSection
+          tenantId={tenantId}
+          tenantName={tenantName}
+          role={role}
+          config={llmConfig}
+          isLoading={llmQuery.isLoading}
+          isError={llmQuery.isError}
+        />
+      ) : (
+        <>
+          <div className="connection-banner">
+            <div className="connection-shield"><MessageSquare size={20} /></div>
+            <div>
+              <strong>Slack alert delivery for {tenantName || tenantId}</strong>
+              <span>
+                Route newly detected Workday security alerts automatically during sync, or dispatch individual alerts on demand from the Alerts drawer to a channel or direct message.
+              </span>
+            </div>
+            <span className="connection-lock">
+              {config?.configured ? "CONNECTED" : "NOT CONFIGURED"}
+            </span>
+          </div>
 
       {slackQuery.isLoading ? (
         <div className="panel settings-panel">
@@ -506,6 +567,8 @@ export default function IntegrationsPage({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </>
   );

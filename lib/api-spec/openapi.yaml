@@ -417,6 +417,72 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelSlackDeliveryResult" }
+  /sentinel/integrations/llm:
+    get:
+      operationId: getSentinelLlmIntegration
+      tags: [sentinel]
+      summary: Get LLM provider integration settings for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tenant LLM integration configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelLlmIntegration" }
+    put:
+      operationId: upsertSentinelLlmIntegration
+      tags: [sentinel]
+      summary: Create or update LLM provider integration settings for a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelLlmIntegrationInput" }
+      responses:
+        "200":
+          description: Saved LLM integration configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelLlmIntegration" }
+    delete:
+      operationId: deleteSentinelLlmIntegration
+      tags: [sentinel]
+      summary: Disconnect LLM provider integration for a tenant
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: LLM integration disconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean }
+  /sentinel/integrations/llm/test:
+    post:
+      operationId: testSentinelLlmIntegration
+      tags: [sentinel]
+      summary: Validate LLM provider API key connectivity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SentinelLlmTestInput" }
+      responses:
+        "200":
+          description: LLM provider connection test result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SentinelLlmTestResult" }
   /sentinel/events:
     get:
       operationId: listSentinelEvents
@@ -769,4 +835,45 @@ components:
         messageTs: { type: ["string", "null"] }
         error: { type: ["string", "null"] }
         sentAt: { type: string }
+    SentinelLlmIntegration:
+      type: object
+      required: [tenantId, configured, hasApiKey, provider, model, aiEnabled]
+      properties:
+        tenantId: { type: string }
+        configured: { type: boolean }
+        hasApiKey: { type: boolean }
+        provider: { type: string, enum: [openai, anthropic, gemini] }
+        model: { type: string }
+        aiEnabled: { type: boolean }
+        lastTestedAt: { type: ["string", "null"] }
+        lastTestStatus: { type: ["string", "null"] }
+        lastTestError: { type: ["string", "null"] }
+        updatedAt: { type: ["string", "null"] }
+    SentinelLlmIntegrationInput:
+      type: object
+      required: [tenantId, provider, model, aiEnabled]
+      properties:
+        tenantId: { type: string, minLength: 1 }
+        provider: { type: string, enum: [openai, anthropic, gemini] }
+        model: { type: string, minLength: 1 }
+        apiKey: { type: string }
+        aiEnabled: { type: boolean }
+    SentinelLlmTestInput:
+      type: object
+      required: [tenantId]
+      properties:
+        tenantId: { type: string, minLength: 1 }
+        provider: { type: string, enum: [openai, anthropic, gemini] }
+        model: { type: string }
+        apiKey: { type: string }
+    SentinelLlmTestResult:
+      type: object
+      required: [ok, provider, model, message]
+      properties:
+        ok: { type: boolean }
+        provider: { type: string, enum: [openai, anthropic, gemini] }
+        model: { type: string }
+        message: { type: string }
+        error: { type: ["string", "null"] }
+
 

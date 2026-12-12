@@ -487,6 +487,86 @@ export interface SentinelSlackDeliveryLog {
   sentAt: string;
 }
 
+export type SentinelLlmIntegrationProvider = typeof SentinelLlmIntegrationProvider[keyof typeof SentinelLlmIntegrationProvider];
+
+
+export const SentinelLlmIntegrationProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export interface SentinelLlmIntegration {
+  tenantId: string;
+  configured: boolean;
+  hasApiKey: boolean;
+  provider: SentinelLlmIntegrationProvider;
+  model: string;
+  aiEnabled: boolean;
+  /** @nullable */
+  lastTestedAt?: string | null;
+  /** @nullable */
+  lastTestStatus?: string | null;
+  /** @nullable */
+  lastTestError?: string | null;
+  /** @nullable */
+  updatedAt?: string | null;
+}
+
+export type SentinelLlmIntegrationInputProvider = typeof SentinelLlmIntegrationInputProvider[keyof typeof SentinelLlmIntegrationInputProvider];
+
+
+export const SentinelLlmIntegrationInputProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export interface SentinelLlmIntegrationInput {
+  /** @minLength 1 */
+  tenantId: string;
+  provider: SentinelLlmIntegrationInputProvider;
+  /** @minLength 1 */
+  model: string;
+  apiKey?: string;
+  aiEnabled: boolean;
+}
+
+export type SentinelLlmTestInputProvider = typeof SentinelLlmTestInputProvider[keyof typeof SentinelLlmTestInputProvider];
+
+
+export const SentinelLlmTestInputProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export interface SentinelLlmTestInput {
+  /** @minLength 1 */
+  tenantId: string;
+  provider?: SentinelLlmTestInputProvider;
+  model?: string;
+  apiKey?: string;
+}
+
+export type SentinelLlmTestResultProvider = typeof SentinelLlmTestResultProvider[keyof typeof SentinelLlmTestResultProvider];
+
+
+export const SentinelLlmTestResultProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export interface SentinelLlmTestResult {
+  ok: boolean;
+  provider: SentinelLlmTestResultProvider;
+  model: string;
+  message: string;
+  /** @nullable */
+  error?: string | null;
+}
+
 export type UpdateSentinelUserParams = {
 userId: string;
 };
@@ -520,6 +600,18 @@ tenantId: string;
 };
 
 export type DeleteSentinelSlackIntegration200 = {
+  deleted: boolean;
+};
+
+export type GetSentinelLlmIntegrationParams = {
+tenantId: string;
+};
+
+export type DeleteSentinelLlmIntegrationParams = {
+tenantId: string;
+};
+
+export type DeleteSentinelLlmIntegration200 = {
   deleted: boolean;
 };
 

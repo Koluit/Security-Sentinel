@@ -21,9 +21,12 @@ import type {
 
 import type {
   ConnectionTestResult,
+  DeleteSentinelLlmIntegration200,
+  DeleteSentinelLlmIntegrationParams,
   DeleteSentinelReport200,
   DeleteSentinelSlackIntegration200,
   DeleteSentinelSlackIntegrationParams,
+  GetSentinelLlmIntegrationParams,
   GetSentinelOverviewParams,
   GetSentinelSlackIntegrationParams,
   HealthStatus,
@@ -39,6 +42,10 @@ import type {
   SentinelAppUser,
   SentinelAppUserUpdate,
   SentinelEvent,
+  SentinelLlmIntegration,
+  SentinelLlmIntegrationInput,
+  SentinelLlmTestInput,
+  SentinelLlmTestResult,
   SentinelOverview,
   SentinelRecommendation,
   SentinelRecommendationUpdate,
@@ -2043,6 +2050,347 @@ export const useTestSentinelSlackIntegration = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getTestSentinelSlackIntegrationMutationOptions(options));
+    }
+
+export const getGetSentinelLlmIntegrationUrl = (params: GetSentinelLlmIntegrationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/integrations/llm?${stringifiedParams}` : `/api/sentinel/integrations/llm`
+}
+
+/**
+ * @summary Get LLM provider integration settings for a tenant
+ */
+export const getSentinelLlmIntegration = async (params: GetSentinelLlmIntegrationParams, options?: Parameters<typeof customFetch>[1]): Promise<SentinelLlmIntegration> => {
+
+  return customFetch<SentinelLlmIntegration>(getGetSentinelLlmIntegrationUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSentinelLlmIntegrationQueryKey = (params?: GetSentinelLlmIntegrationParams,) => {
+    return [
+    `/api/sentinel/integrations/llm`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSentinelLlmIntegrationQueryOptions = <TData = Awaited<ReturnType<typeof getSentinelLlmIntegration>>, TError = ErrorType<unknown>>(params: GetSentinelLlmIntegrationParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelLlmIntegration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSentinelLlmIntegrationQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSentinelLlmIntegration>>> = ({ signal }) => getSentinelLlmIntegration(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSentinelLlmIntegration>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSentinelLlmIntegrationQueryResult = NonNullable<Awaited<ReturnType<typeof getSentinelLlmIntegration>>>
+export type GetSentinelLlmIntegrationQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get LLM provider integration settings for a tenant
+ */
+
+export function useGetSentinelLlmIntegration<TData = Awaited<ReturnType<typeof getSentinelLlmIntegration>>, TError = ErrorType<unknown>>(
+ params: GetSentinelLlmIntegrationParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSentinelLlmIntegration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSentinelLlmIntegrationQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpsertSentinelLlmIntegrationUrl = () => {
+
+
+
+
+  return `/api/sentinel/integrations/llm`
+}
+
+/**
+ * @summary Create or update LLM provider integration settings for a tenant
+ */
+export const upsertSentinelLlmIntegration = async (sentinelLlmIntegrationInput: SentinelLlmIntegrationInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelLlmIntegration> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelLlmIntegration>(getUpsertSentinelLlmIntegrationUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelLlmIntegrationInput)
+  }
+);}
+
+
+
+
+
+export const getUpsertSentinelLlmIntegrationMutationKey = () => ['upsertSentinelLlmIntegration'] as const;
+
+export const getUpsertSentinelLlmIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>, TError,UpsertSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>, TError,UpsertSentinelLlmIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getUpsertSentinelLlmIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>, UpsertSentinelLlmIntegrationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  upsertSentinelLlmIntegration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpsertSentinelLlmIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>>
+    export type UpsertSentinelLlmIntegrationMutationBody = BodyType<SentinelLlmIntegrationInput>
+    export type UpsertSentinelLlmIntegrationMutationError = ErrorType<unknown>
+    export type UpsertSentinelLlmIntegrationMutationVariables = {data: BodyType<SentinelLlmIntegrationInput>}
+
+    /**
+ * @summary Create or update LLM provider integration settings for a tenant
+ */
+export const useUpsertSentinelLlmIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>, TError,UpsertSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof upsertSentinelLlmIntegration>>,
+        TError,
+        UpsertSentinelLlmIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpsertSentinelLlmIntegrationMutationOptions(options));
+    }
+
+export const getDeleteSentinelLlmIntegrationUrl = (params: DeleteSentinelLlmIntegrationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/sentinel/integrations/llm?${stringifiedParams}` : `/api/sentinel/integrations/llm`
+}
+
+/**
+ * @summary Disconnect LLM provider integration for a tenant
+ */
+export const deleteSentinelLlmIntegration = async (params: DeleteSentinelLlmIntegrationParams, options?: Parameters<typeof customFetch>[1]): Promise<DeleteSentinelLlmIntegration200> => {
+
+  return customFetch<DeleteSentinelLlmIntegration200>(getDeleteSentinelLlmIntegrationUrl(params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSentinelLlmIntegrationMutationKey = () => ['deleteSentinelLlmIntegration'] as const;
+
+export const getDeleteSentinelLlmIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>, TError,DeleteSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>, TError,DeleteSentinelLlmIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSentinelLlmIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>, DeleteSentinelLlmIntegrationMutationVariables> = (props) => {
+          const {params} = props ?? {};
+
+          return  deleteSentinelLlmIntegration(params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSentinelLlmIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>>
+
+    export type DeleteSentinelLlmIntegrationMutationError = ErrorType<unknown>
+    export type DeleteSentinelLlmIntegrationMutationVariables = {params: DeleteSentinelLlmIntegrationParams}
+
+    /**
+ * @summary Disconnect LLM provider integration for a tenant
+ */
+export const useDeleteSentinelLlmIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>, TError,DeleteSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSentinelLlmIntegration>>,
+        TError,
+        DeleteSentinelLlmIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSentinelLlmIntegrationMutationOptions(options));
+    }
+
+export const getTestSentinelLlmIntegrationUrl = () => {
+
+
+
+
+  return `/api/sentinel/integrations/llm/test`
+}
+
+/**
+ * @summary Validate LLM provider API key connectivity
+ */
+export const testSentinelLlmIntegration = async (sentinelLlmTestInput: SentinelLlmTestInput, options?: Parameters<typeof customFetch>[1]): Promise<SentinelLlmTestResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SentinelLlmTestResult>(getTestSentinelLlmIntegrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sentinelLlmTestInput)
+  }
+);}
+
+
+
+
+
+export const getTestSentinelLlmIntegrationMutationKey = () => ['testSentinelLlmIntegration'] as const;
+
+export const getTestSentinelLlmIntegrationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testSentinelLlmIntegration>>, TError,TestSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof testSentinelLlmIntegration>>, TError,TestSentinelLlmIntegrationMutationVariables, TContext> => {
+
+const mutationKey = getTestSentinelLlmIntegrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testSentinelLlmIntegration>>, TestSentinelLlmIntegrationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  testSentinelLlmIntegration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestSentinelLlmIntegrationMutationResult = NonNullable<Awaited<ReturnType<typeof testSentinelLlmIntegration>>>
+    export type TestSentinelLlmIntegrationMutationBody = BodyType<SentinelLlmTestInput>
+    export type TestSentinelLlmIntegrationMutationError = ErrorType<unknown>
+    export type TestSentinelLlmIntegrationMutationVariables = {data: BodyType<SentinelLlmTestInput>}
+
+    /**
+ * @summary Validate LLM provider API key connectivity
+ */
+export const useTestSentinelLlmIntegration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testSentinelLlmIntegration>>, TError,TestSentinelLlmIntegrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof testSentinelLlmIntegration>>,
+        TError,
+        TestSentinelLlmIntegrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestSentinelLlmIntegrationMutationOptions(options));
     }
 
 export const getListSentinelEventsUrl = (params: ListSentinelEventsParams,) => {

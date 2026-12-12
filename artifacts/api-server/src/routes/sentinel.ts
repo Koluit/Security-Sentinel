@@ -31,13 +31,25 @@ import {
   type SlackTargetType,
 } from "../lib/slack";
 import {
+  DEFAULT_LLM_MODELS,
+  isLlmProvider,
+  LLM_PROVIDER_LABELS,
+  testLlmConnection,
+  validateLlmApiKeyFormat,
+  type LlmProvider,
+} from "../lib/llm";
+import {
   CreateSentinelReportBody,
   CreateSentinelReportResponse,
   CreateSentinelTenantBody,
   CreateSentinelTenantResponse,
+  DeleteSentinelLlmIntegrationQueryParams,
+  DeleteSentinelLlmIntegrationResponse,
   DeleteSentinelReportResponse,
   DeleteSentinelSlackIntegrationQueryParams,
   DeleteSentinelSlackIntegrationResponse,
+  GetSentinelLlmIntegrationQueryParams,
+  GetSentinelLlmIntegrationResponse,
   GetSentinelSessionResponse,
   GetSentinelSlackIntegrationQueryParams,
   GetSentinelSlackIntegrationResponse,
@@ -57,6 +69,8 @@ import {
   SendSentinelAlertToSlackResponse,
   SyncSentinelReportResponse,
   SyncSentinelTenantResponse,
+  TestSentinelLlmIntegrationBody,
+  TestSentinelLlmIntegrationResponse,
   TestSentinelSlackIntegrationBody,
   TestSentinelSlackIntegrationResponse,
   TestSentinelTenantConnectionResponse,
@@ -68,6 +82,8 @@ import {
   UpdateSentinelRuleResponse,
   UpdateSentinelTenantBody,
   UpdateSentinelTenantResponse,
+  UpsertSentinelLlmIntegrationBody,
+  UpsertSentinelLlmIntegrationResponse,
   UpsertSentinelSlackIntegrationBody,
   UpsertSentinelSlackIntegrationResponse,
   PreviewSentinelReportResponse,
@@ -868,6 +884,38 @@ function publicSlackIntegration(tenantId: string, record?: Json) {
     minSeverity,
     workspaceName: typeof record.workspaceName === "string" ? record.workspaceName : null,
     botUser: typeof record.botUser === "string" ? record.botUser : null,
+    lastTestedAt: typeof record.lastTestedAt === "string" ? record.lastTestedAt : null,
+    lastTestStatus: typeof record.lastTestStatus === "string" ? record.lastTestStatus : null,
+    lastTestError: typeof record.lastTestError === "string" ? record.lastTestError : null,
+    updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : null,
+  };
+}
+
+function publicLlmIntegration(tenantId: string, record?: Json) {
+  if (!record) {
+    return {
+      tenantId,
+      configured: false,
+      hasApiKey: false,
+      provider: "openai" as LlmProvider,
+      model: DEFAULT_LLM_MODELS.openai,
+      aiEnabled: false,
+      lastTestedAt: null,
+      lastTestStatus: null,
+      lastTestError: null,
+      updatedAt: null,
+    };
+  }
+  const hasApiKey = typeof record.apiKeyCipher === "string" && record.apiKeyCipher.length > 0;
+  const provider: LlmProvider = isLlmProvider(record.provider) ? record.provider : "openai";
+  const model = stringValue(record.model, DEFAULT_LLM_MODELS[provider]).trim() || DEFAULT_LLM_MODELS[provider];
+  return {
+    tenantId,
+    configured: hasApiKey && model.length > 0,
+    hasApiKey,
+    provider,
+    model,
+    aiEnabled: Boolean(record.aiEnabled),
     lastTestedAt: typeof record.lastTestedAt === "string" ? record.lastTestedAt : null,
     lastTestStatus: typeof record.lastTestStatus === "string" ? record.lastTestStatus : null,
     lastTestError: typeof record.lastTestError === "string" ? record.lastTestError : null,
@@ -1929,6 +1977,205 @@ router.post("/sentinel/integrations/slack/test", async (req, res): Promise<void>
     `${targetType === "channel" ? "Channel" : "Individual"}: ${target}`,
   );
   res.json(TestSentinelSlackIntegrationResponse.parse(outcome));
+});
+
+router.get("/sentinel/integrations/llm", async (req, res): Promise<void> => {
+  await ensureDemoData();
+  const params = GetSentinelLlmIntegrationQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: "tenantId query parameter is required." });
+    return;
+  }
+  const { tenantId } = params.data;
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const record = await readRecord("llm_integration", `llm-${tenantId}`);
+  res.json(GetSentinelLlmIntegrationResponse.parse(publicLlmIntegration(tenantId, record)));
+});
+
+router.put("/sentinel/integrations/llm", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  await ensureDemoData();
+  const parsed = UpsertSentinelLlmIntegrationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+
+  const recordId = `llm-${input.tenantId}`;
+  const existing = await readRecord("llm_integration", recordId);
+  const existingProvider = existing && isLlmProvider(existing.provider) ? existing.provider : null;
+  const providerChanged = Boolean(existingProvider && existingProvider !== input.provider);
+  const cleanKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+  const cleanModel = input.model.trim();
+  if (!cleanModel) {
+    res.status(400).json({ error: "A model identifier is required." });
+    return;
+  }
+
+  let apiKeyCipher = typeof existing?.apiKeyCipher === "string" ? existing.apiKeyCipher : "";
+  if (cleanKey) {
+    const formatError = validateLlmApiKeyFormat(input.provider, cleanKey);
+    if (formatError) {
+      res.status(400).json({ error: formatError });
+      return;
+    }
+    try {
+      apiKeyCipher = encrypt({ apiKey: cleanKey });
+    } catch (error) {
+      req.log.error({ err: error }, "Unable to encrypt LLM API key");
+      res.status(503).json({ error: "Credential encryption is not available. Check project secret configuration." });
+      return;
+    }
+  } else if (!apiKeyCipher) {
+    res.status(400).json({ error: `${LLM_PROVIDER_LABELS[input.provider]} API key is required for initial setup.` });
+    return;
+  } else if (providerChanged) {
+    res.status(400).json({ error: `Enter a new ${LLM_PROVIDER_LABELS[input.provider]} API key when switching providers.` });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const credentialsChanged = Boolean(cleanKey) || providerChanged;
+  const data: Json = {
+    ...(existing ?? {}),
+    id: recordId,
+    tenantId: input.tenantId,
+    apiKeyCipher,
+    provider: input.provider,
+    model: cleanModel,
+    aiEnabled: input.aiEnabled,
+    ...(credentialsChanged ? { lastTestedAt: null, lastTestStatus: null, lastTestError: null } : {}),
+    updatedAt: nowIso,
+  };
+  await saveRecord("llm_integration", recordId, input.tenantId, data);
+
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(
+    user.id,
+    input.tenantId,
+    existing ? "Updated LLM integration settings" : "Configured LLM integration",
+    `${LLM_PROVIDER_LABELS[input.provider]} · ${cleanModel} (AI features: ${input.aiEnabled ? "enabled" : "disabled"})`,
+  );
+  res.json(UpsertSentinelLlmIntegrationResponse.parse(publicLlmIntegration(input.tenantId, data)));
+});
+
+router.delete("/sentinel/integrations/llm", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin"])) return;
+  await ensureDemoData();
+  const params = DeleteSentinelLlmIntegrationQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: "tenantId query parameter is required." });
+    return;
+  }
+  const { tenantId } = params.data;
+  if (!(await canAccessTenant(res, tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const recordId = `llm-${tenantId}`;
+  const existing = await readRecord("llm_integration", recordId);
+  const providerLabel = existing && isLlmProvider(existing.provider)
+    ? LLM_PROVIDER_LABELS[existing.provider]
+    : "LLM Provider";
+  await deleteRecord("llm_integration", recordId);
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(user.id, tenantId, "Disconnected LLM integration", providerLabel);
+  res.json(DeleteSentinelLlmIntegrationResponse.parse({ deleted: true }));
+});
+
+router.post("/sentinel/integrations/llm/test", async (req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  await ensureDemoData();
+  const parsed = TestSentinelLlmIntegrationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const input = parsed.data;
+  if (!(await canAccessTenant(res, input.tenantId))) {
+    res.status(403).json({ error: "Tenant access denied." });
+    return;
+  }
+  const tenant = await getTenantByPublicId(input.tenantId);
+  if (!tenant) {
+    res.status(404).json({ error: "Tenant not found." });
+    return;
+  }
+
+  const recordId = `llm-${input.tenantId}`;
+  const existing = await readRecord("llm_integration", recordId);
+  const existingProvider = existing && isLlmProvider(existing.provider) ? existing.provider : null;
+  const provider: LlmProvider = input.provider ?? existingProvider ?? "openai";
+  const suppliedKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+  if (suppliedKey && !requireRole(res, ["Admin"])) return;
+
+  let apiKey = suppliedKey;
+  if (!apiKey && existing?.apiKeyCipher) {
+    if (existingProvider !== provider) {
+      res.status(400).json({
+        error: `Enter a ${LLM_PROVIDER_LABELS[provider]} API key to test this provider.`,
+      });
+      return;
+    }
+    try {
+      apiKey = stringValue(decrypt(existing.apiKeyCipher).apiKey).trim();
+    } catch (error) {
+      req.log.error({ err: error }, "Unable to decrypt LLM API key for test");
+      res.status(503).json({ error: "Stored LLM API key could not be decrypted." });
+      return;
+    }
+  }
+  if (!apiKey) {
+    res.status(400).json({ error: `Enter a ${LLM_PROVIDER_LABELS[provider]} API key or save one first.` });
+    return;
+  }
+
+  const model = input.model?.trim()
+    || (existingProvider === provider ? stringValue(existing?.model).trim() : "")
+    || DEFAULT_LLM_MODELS[provider];
+
+  const outcome = await testLlmConnection(safeRequest, {
+    provider,
+    model,
+    apiKey,
+  });
+
+  const testingSavedConfig = Boolean(
+    existing &&
+    !suppliedKey &&
+    existingProvider === provider &&
+    model === stringValue(existing.model).trim(),
+  );
+  if (existing && testingSavedConfig) {
+    await saveRecord("llm_integration", recordId, input.tenantId, {
+      ...existing,
+      lastTestedAt: new Date().toISOString(),
+      lastTestStatus: outcome.ok ? "Passed" : "Failed",
+      lastTestError: outcome.error,
+    });
+  }
+
+  const user = res.locals.sentinelUser as { id: string };
+  await addAudit(
+    user.id,
+    input.tenantId,
+    outcome.ok ? "Verified LLM provider connection" : "LLM provider connection test failed",
+    `${LLM_PROVIDER_LABELS[provider]} · ${model}`,
+  );
+  res.json(TestSentinelLlmIntegrationResponse.parse(outcome));
 });
 
 router.get("/sentinel/events", async (req, res): Promise<void> => {
