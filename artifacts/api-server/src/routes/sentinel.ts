@@ -612,18 +612,23 @@ router.patch("/sentinel/tenants/:id", async (req, res): Promise<void> => {
   }
   const priorCredentials = decrypt(existing.data.connectionCipher);
   const input = parsed.data;
+  if (![input.restBaseUrl, input.tokenEndpoint, input.authorizationEndpoint].every((url) => isHttpsUrl(url))) {
+    res.status(400).json({ error: "Connection endpoints must use HTTPS and must not contain embedded credentials." });
+    return;
+  }
+  const clean = (val?: string | null) => (typeof val === "string" ? val.trim() : "");
   const nextCredentials: Json = {
-    tokenEndpoint: input.tokenEndpoint || priorCredentials.tokenEndpoint || "",
-    authorizationEndpoint: input.authorizationEndpoint || priorCredentials.authorizationEndpoint || "",
-    clientId: input.clientId || priorCredentials.clientId || "",
-    clientSecret: input.clientSecret || priorCredentials.clientSecret || "",
-    refreshToken: input.refreshToken || priorCredentials.refreshToken || "",
-    isuUsername: input.isuUsername || priorCredentials.isuUsername || "",
-    isuPassword: input.isuPassword || priorCredentials.isuPassword || "",
+    tokenEndpoint: clean(input.tokenEndpoint) || priorCredentials.tokenEndpoint || "",
+    authorizationEndpoint: clean(input.authorizationEndpoint) || priorCredentials.authorizationEndpoint || "",
+    clientId: clean(input.clientId) || priorCredentials.clientId || "",
+    clientSecret: clean(input.clientSecret) || priorCredentials.clientSecret || "",
+    refreshToken: clean(input.refreshToken) || priorCredentials.refreshToken || "",
+    isuUsername: clean(input.isuUsername) || priorCredentials.isuUsername || "",
+    isuPassword: clean(input.isuPassword) || priorCredentials.isuPassword || "",
   };
   const data: Json = {
-    ...existing.data, name: input.name, tenantId: input.tenantId, host: input.host ?? null,
-    restBaseUrl: input.restBaseUrl ?? null,
+    ...existing.data, name: input.name.trim(), tenantId: input.tenantId.trim(), host: clean(input.host) || null,
+    restBaseUrl: clean(input.restBaseUrl) || null,
     connectionConfigured: Boolean((nextCredentials.clientId && nextCredentials.clientSecret && nextCredentials.refreshToken) || (nextCredentials.isuUsername && nextCredentials.isuPassword)),
     connectionCipher: encrypt(nextCredentials),
   };

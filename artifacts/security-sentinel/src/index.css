@@ -357,6 +357,8 @@ textarea.form-input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .sync-banner span { flex: 1; }
 .dark .sync-banner { border-color: #314738; background: #1d2d23; color: #b7d7bc; }
 .source-card-actions { display: flex; align-items: center; gap: 6px; }
+.connection-card-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+@media (max-width: 600px) { .connection-card-actions { margin-left: 50px; flex-wrap: wrap; } }
 .spin-icon { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .rule-row-tunable { flex-wrap: wrap; padding: 14px 0; }
