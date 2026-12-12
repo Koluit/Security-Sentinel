@@ -7,12 +7,27 @@ import {
   useListSentinelTenants,
   useListSentinelUsers,
   useUpdateSentinelUser,
+  type SentinelAppUser,
 } from "@workspace/api-client-react";
 import { LockKeyhole, Shield, Users } from "lucide-react";
 
 type Role = "Admin" | "Analyst" | "Viewer";
-type Member = { userId: string; role: Role; tenantIds: string[] };
 type Tenant = { id: string; name: string; demo: boolean };
+
+function formatMemberIdentity(member: SentinelAppUser): { primary: string; secondary: string; secondaryMono: boolean } {
+  const displayName = member.displayName?.trim() || "";
+  const email = member.email?.trim() || "";
+  if (displayName && email && displayName.toLowerCase() !== email.toLowerCase()) {
+    return { primary: displayName, secondary: email, secondaryMono: false };
+  }
+  if (displayName) {
+    return { primary: displayName, secondary: member.userId, secondaryMono: true };
+  }
+  if (email) {
+    return { primary: email, secondary: member.userId, secondaryMono: true };
+  }
+  return { primary: "App member", secondary: member.userId, secondaryMono: true };
+}
 
 export default function UsersAndRoles() {
   const session = useGetSentinelSession({ query: { queryKey: getGetSentinelSessionQueryKey() } });
@@ -21,7 +36,7 @@ export default function UsersAndRoles() {
   });
   const tenantsQuery = useListSentinelTenants();
   const queryClient = useQueryClient();
-  const members = (membersQuery.data ?? []) as Member[];
+  const members = membersQuery.data ?? [];
   const tenants = (tenantsQuery.data ?? []) as Tenant[];
 
   if (session.isLoading) return <section className="panel settings-panel">Loading access policy…</section>;
@@ -50,11 +65,12 @@ export default function UsersAndRoles() {
   </section>;
 }
 
-function MemberRow({ member, tenants, onSaved }: { member: Member; tenants: Tenant[]; onSaved: () => void }) {
+function MemberRow({ member, tenants, onSaved }: { member: SentinelAppUser; tenants: Tenant[]; onSaved: () => void }) {
   const update = useUpdateSentinelUser();
   const [role, setRole] = useState<Role>(member.role);
   const [tenantIds, setTenantIds] = useState<string[]>(member.tenantIds);
   const [message, setMessage] = useState("");
+  const identity = formatMemberIdentity(member);
 
   function save() {
     setMessage("");
@@ -70,8 +86,13 @@ function MemberRow({ member, tenants, onSaved }: { member: Member; tenants: Tena
     );
   }
 
-  return <div className="user-role-row">
-    <div className="user-id-cell"><strong>App member</strong><span className="mono">{member.userId}</span></div>
+  return <div className="user-role-row" data-testid={`member-row-${member.userId}`}>
+    <div className="user-id-cell" title={member.userId}>
+      <strong data-testid={`member-name-${member.userId}`}>{identity.primary}</strong>
+      <span className={identity.secondaryMono ? "mono" : undefined} data-testid={`member-sub-${member.userId}`}>
+        {identity.secondary}
+      </span>
+    </div>
     <label className="field-label">Role
       <select className="form-input" value={role} onChange={(event) => setRole(event.target.value as Role)}>
         <option>Admin</option><option>Analyst</option><option>Viewer</option>

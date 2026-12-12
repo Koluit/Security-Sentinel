@@ -9,6 +9,10 @@ import type { SentinelAppUserRole } from './sentinelAppUserRole';
 
 export interface SentinelAppUser {
   userId: string;
+  /** @nullable */
+  displayName?: string | null;
+  /** @nullable */
+  email?: string | null;
   role: SentinelAppUserRole;
   tenantIds: string[];
 }

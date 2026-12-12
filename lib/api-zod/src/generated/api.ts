@@ -25,6 +25,8 @@ export const GetSentinelSessionResponse = zod.object({
 
 export const ListSentinelUsersResponseItem = zod.object({
   "userId": zod.string(),
+  "displayName": zod.string().nullish(),
+  "email": zod.string().nullish(),
   "role": zod.enum(['Admin', 'Analyst', 'Viewer']),
   "tenantIds": zod.array(zod.string())
 })
@@ -42,6 +44,8 @@ export const UpdateSentinelUserBody = zod.object({
 
 export const UpdateSentinelUserResponse = zod.object({
   "userId": zod.string(),
+  "displayName": zod.string().nullish(),
+  "email": zod.string().nullish(),
   "role": zod.enum(['Admin', 'Analyst', 'Viewer']),
   "tenantIds": zod.array(zod.string())
 })

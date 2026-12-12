@@ -114,11 +114,22 @@ export interface SentinelRecordStore {
   listReportRows?(tenantId: string): Promise<Array<{ id: string; data: Json }>>;
 }
 
+export type ClerkUserIdentity = {
+  fullName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  username?: string | null;
+  primaryEmailAddress?: { emailAddress?: string | null } | null;
+  emailAddresses?: Array<{ id?: string; emailAddress?: string | null }>;
+  primaryEmailAddressId?: string | null;
+};
+
 export interface SentinelRouterDeps {
   store?: SentinelRecordStore;
   requestFn?: SafeRequestFn;
   getAuth?: (req: Request) => { userId: string | null };
   ensureUserRole?: (userId: string) => Promise<SentinelRole>;
+  getClerkUser?: (userId: string) => Promise<ClerkUserIdentity | null>;
 }
 
 const demoTenantId = "demo";
@@ -166,7 +177,7 @@ export function createSentinelRouter(deps: SentinelRouterDeps = {}): IRouter {
 const router: IRouter = Router();
 const tokenCache = new Map<string, { value: string; expiresAt: number }>();
 const requestWindows = new Map<string, { startedAt: number; count: number }>();
-const userLabelCache = new Map<string, { label: string | null; expiresAt: number }>();
+const userProfileCache = new Map<string, { displayName: string | null; email: string | null; expiresAt: number }>();
 const store = deps.store ?? defaultStore;
 const saveRecord = store.saveRecord.bind(store);
 const readRecords = store.readRecords.bind(store);
@@ -180,6 +191,7 @@ const listReportRows = store.listReportRows
     };
 const httpRequest: SafeRequestFn = deps.requestFn ?? safeRequest;
 const getAuthFn = deps.getAuth ?? ((req: Request) => getAuth(req));
+const getClerkUserFn = deps.getClerkUser ?? ((userId: string) => clerkClient.users.getUser(userId));
 
 function nowMinus(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
@@ -429,10 +441,24 @@ function publicTenant(data: Json): Json {
 
 async function addAudit(userId: string, tenantId: string, action: string, target: string): Promise<void> {
   const id = `evt-${randomUUID()}`;
+  const trimmedActorId = userId.trim();
+  const isSystem = trimmedActorId.toLowerCase() === "system";
+  const actorLabel = isSystem ? "System" : await resolveUserDisplayLabel(trimmedActorId);
   await saveRecord("event", id, tenantId, {
-    id, tenantId, timestamp: new Date().toISOString(), user: userId,
-    type: "Security Sentinel audit", source: "Internal audit trail",
-    ip: "Unavailable", severity: "Info", action, rawPayload: { target, actorId: userId },
+    id,
+    tenantId,
+    timestamp: new Date().toISOString(),
+    user: actorLabel ?? userId,
+    type: "Security Sentinel audit",
+    source: "Internal audit trail",
+    ip: "Unavailable",
+    severity: "Info",
+    action,
+    rawPayload: {
+      target,
+      actorId: userId,
+      ...(actorLabel ? { actorLabel } : {}),
+    },
   });
 }
 
@@ -583,11 +609,27 @@ router.get("/sentinel/session", async (_req, res): Promise<void> => {
 
 router.get("/sentinel/users", async (_req, res): Promise<void> => {
   if (!requireRole(res, ["Admin"])) return;
-  const users = (await readRecords("member")).map((member) => ({
-    userId: stringValue(member.userId),
-    role: stringValue(member.role, "Viewer"),
-    tenantIds: Array.isArray(member.tenantIds) ? member.tenantIds.filter((id): id is string => typeof id === "string") : [demoTenantId],
-  }));
+  const members = await readRecords("member");
+  const uniqueUserIds = [...new Set(members.map((member) => stringValue(member.userId)).filter(Boolean))];
+  const resolvedProfiles = new Map<string, { displayName: string | null; email: string | null }>();
+  if (uniqueUserIds.length > 0) {
+    await Promise.all(
+      uniqueUserIds.map(async (uid) => {
+        resolvedProfiles.set(uid, await resolveUserProfile(uid));
+      }),
+    );
+  }
+  const users = members.map((member) => {
+    const userId = stringValue(member.userId);
+    const profile = resolvedProfiles.get(userId);
+    return {
+      userId,
+      displayName: profile?.displayName ?? null,
+      email: profile?.email ?? null,
+      role: stringValue(member.role, "Viewer"),
+      tenantIds: Array.isArray(member.tenantIds) ? member.tenantIds.filter((id): id is string => typeof id === "string") : [demoTenantId],
+    };
+  });
   res.json(ListSentinelUsersResponse.parse(users));
 });
 
@@ -616,10 +658,19 @@ router.patch("/sentinel/users", async (req, res): Promise<void> => {
     tenantIds: [...new Set([demoTenantId, ...input.data.tenantIds])],
   };
   await saveRecord("member", recordId, null, updated);
+  const targetProfile = await resolveUserProfile(params.data.userId);
   const actor = res.locals.sentinelUser as { id: string };
-  await addAudit(actor.id, demoTenantId, `Changed app role to ${input.data.role}`, params.data.userId);
+  await addAudit(
+    actor.id,
+    demoTenantId,
+    `Changed app role to ${input.data.role}`,
+    targetProfile.displayName ?? targetProfile.email ?? params.data.userId,
+  );
   res.json(UpdateSentinelUserResponse.parse({
-    userId: params.data.userId, role: stringValue(updated.role),
+    userId: params.data.userId,
+    displayName: targetProfile.displayName,
+    email: targetProfile.email,
+    role: stringValue(updated.role),
     tenantIds: updated.tenantIds,
   }));
 });
@@ -989,48 +1040,96 @@ function toSlackAlertPayload(alert: Json): SlackAlertPayload {
 
 type SlackDeliveryTrigger = "automatic" | "manual";
 
-function formatClerkUserLabel(identity: {
-  fullName?: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  username?: string | null;
-  primaryEmailAddress?: { emailAddress?: string | null } | null;
-  emailAddresses?: Array<{ id?: string; emailAddress?: string | null }>;
-  primaryEmailAddressId?: string | null;
-}): string | null {
-  const fullName = identity.fullName?.trim();
-  if (fullName) return fullName;
-  const nameParts = [identity.firstName?.trim(), identity.lastName?.trim()].filter(Boolean);
-  if (nameParts.length > 0) return nameParts.join(" ");
+function extractClerkPrimaryEmail(identity: ClerkUserIdentity): string | null {
   const primaryEmail =
     identity.primaryEmailAddress?.emailAddress?.trim()
     || identity.emailAddresses?.find((e) => e.id && e.id === identity.primaryEmailAddressId)?.emailAddress?.trim()
     || identity.emailAddresses?.[0]?.emailAddress?.trim();
+  return primaryEmail || null;
+}
+
+function formatClerkUserLabel(identity: ClerkUserIdentity): string | null {
+  const fullName = identity.fullName?.trim();
+  if (fullName) return fullName;
+  const nameParts = [identity.firstName?.trim(), identity.lastName?.trim()].filter(Boolean);
+  if (nameParts.length > 0) return nameParts.join(" ");
+  const primaryEmail = extractClerkPrimaryEmail(identity);
   if (primaryEmail) return primaryEmail;
   const username = identity.username?.trim();
   if (username) return username;
   return null;
 }
 
-async function resolveUserDisplayLabel(userId: string): Promise<string | null> {
+async function resolveUserProfile(userId: string): Promise<{ displayName: string | null; email: string | null }> {
   const trimmedId = userId.trim();
-  if (!trimmedId) return null;
-  const cached = userLabelCache.get(trimmedId);
+  if (!trimmedId || trimmedId.toLowerCase() === "system") {
+    return { displayName: null, email: null };
+  }
+  const cached = userProfileCache.get(trimmedId);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.label;
+    return { displayName: cached.displayName, email: cached.email };
   }
   try {
-    const identity = await clerkClient.users.getUser(trimmedId);
-    const label = formatClerkUserLabel(identity);
-    userLabelCache.set(trimmedId, {
-      label,
-      expiresAt: Date.now() + (label ? 5 * 60_000 : 60_000),
+    const identity = await getClerkUserFn(trimmedId);
+    const displayName = identity ? formatClerkUserLabel(identity) : null;
+    const email = identity ? extractClerkPrimaryEmail(identity) : null;
+    userProfileCache.set(trimmedId, {
+      displayName,
+      email,
+      expiresAt: Date.now() + (displayName || email ? 5 * 60_000 : 60_000),
     });
-    return label;
+    return { displayName, email };
   } catch {
-    userLabelCache.set(trimmedId, { label: null, expiresAt: Date.now() + 60_000 });
-    return null;
+    userProfileCache.set(trimmedId, { displayName: null, email: null, expiresAt: Date.now() + 60_000 });
+    return { displayName: null, email: null };
   }
+}
+
+async function resolveUserDisplayLabel(userId: string): Promise<string | null> {
+  const profile = await resolveUserProfile(userId);
+  return profile.displayName ?? profile.email;
+}
+
+function isInternalAuditEvent(event: Json): boolean {
+  return (
+    stringValue(event.source) === "Internal audit trail"
+    || stringValue(event.type) === "Security Sentinel audit"
+  );
+}
+
+function getUnresolvedAuditActorId(event: Json): string | null {
+  if (!isInternalAuditEvent(event)) return null;
+  const currentUser = stringValue(event.user).trim();
+  if (!currentUser || currentUser.toLowerCase() === "system") return null;
+  const rawPayload = typeof event.rawPayload === "object" && event.rawPayload !== null
+    ? (event.rawPayload as Json)
+    : null;
+  const actorId = rawPayload && typeof rawPayload.actorId === "string" ? rawPayload.actorId.trim() : "";
+  if (actorId && actorId.toLowerCase() === "system") return null;
+  if (actorId && currentUser === actorId) return actorId;
+  if (/^user_[a-zA-Z0-9]+$/.test(currentUser)) return currentUser;
+  return null;
+}
+
+async function enrichAuditEvents(events: Json[]): Promise<Json[]> {
+  const idsToResolve = new Set<string>();
+  for (const event of events) {
+    const unresolvedId = getUnresolvedAuditActorId(event);
+    if (unresolvedId) idsToResolve.add(unresolvedId);
+  }
+  if (idsToResolve.size === 0) return events;
+  const resolvedLabels = new Map<string, string | null>();
+  await Promise.all(
+    [...idsToResolve].map(async (uid) => {
+      resolvedLabels.set(uid, await resolveUserDisplayLabel(uid));
+    }),
+  );
+  return events.map((event) => {
+    const unresolvedId = getUnresolvedAuditActorId(event);
+    if (!unresolvedId) return event;
+    const label = resolvedLabels.get(unresolvedId);
+    return label ? { ...event, user: label } : event;
+  });
 }
 
 async function recordSlackDelivery(entry: {
@@ -1396,13 +1495,13 @@ router.get("/sentinel/overview", async (req, res): Promise<void> => {
           : `${succeededSources} of ${reports.length} synced`;
 
   const dataSourceOutputs = buildDataSourceOutputs(reports, realEvents);
-
+  const recentEvents = await enrichAuditEvents(sortedEvents.slice(0, 6));
   const overview = {
     postureScore: score,
     postureTrend: 0,
     openAlerts: open.length,
     alertsBySeverity: severityCounts,
-    recentEvents: sortedEvents.slice(0, 6),
+    recentEvents,
     recommendations: recommendations.slice(0, 3),
     dataSourceHealth,
     lastSyncAt: typeof tenant?.data.lastSyncAt === "string" ? tenant.data.lastSyncAt : null,
@@ -2272,7 +2371,8 @@ router.get("/sentinel/events", async (req, res): Promise<void> => {
   }
   const events = await readRecords("event", tenantId);
   events.sort((a, b) => stringValue(b.timestamp).localeCompare(stringValue(a.timestamp)));
-  res.json(ListSentinelEventsResponse.parse(events));
+  const enriched = await enrichAuditEvents(events);
+  res.json(ListSentinelEventsResponse.parse(enriched));
 });
 
 router.get("/sentinel/recommendations", async (req, res): Promise<void> => {

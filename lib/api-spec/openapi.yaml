@@ -874,6 +874,8 @@ components:
       required: [userId, role, tenantIds]
       properties:
         userId: { type: string }
+        displayName: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
         role: { type: string, enum: [Admin, Analyst, Viewer] }
         tenantIds: { type: array, items: { type: string } }
     SentinelAppUserUpdate:
