@@ -179,13 +179,16 @@ export const ListSentinelReportsResponseItem = zod.object({
   "id": zod.string(),
   "tenantId": zod.string(),
   "name": zod.string(),
+  "sourceType": zod.enum(['prebuilt', 'report']).optional(),
+  "endpointKey": zod.string().nullish(),
   "endpointUrl": zod.string(),
   "wsdlUrl": zod.string(),
   "format": zod.string(),
   "category": zod.string(),
   "schedule": zod.string(),
   "lastRunStatus": zod.string(),
-  "rowCount": zod.number().int()
+  "rowCount": zod.number().int(),
+  "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
 export const ListSentinelReportsResponse = zod.array(ListSentinelReportsResponseItem)
 
@@ -196,9 +199,11 @@ export const ListSentinelReportsResponse = zod.array(ListSentinelReportsResponse
 export const CreateSentinelReportBody = zod.object({
   "tenantId": zod.string(),
   "name": zod.string().min(1),
-  "endpointUrl": zod.string().url(),
-  "wsdlUrl": zod.string().url(),
-  "format": zod.enum(['JSON', 'XML', 'SOAP']),
+  "sourceType": zod.enum(['prebuilt', 'report']).optional(),
+  "endpointKey": zod.string().optional(),
+  "endpointUrl": zod.string().optional(),
+  "wsdlUrl": zod.string().optional(),
+  "format": zod.enum(['JSON', 'XML', 'SOAP', 'REST']),
   "category": zod.string(),
   "schedule": zod.string(),
   "parameters": zod.record(zod.string(), zod.unknown()).optional(),
@@ -209,13 +214,16 @@ export const CreateSentinelReportResponse = zod.object({
   "id": zod.string(),
   "tenantId": zod.string(),
   "name": zod.string(),
+  "sourceType": zod.enum(['prebuilt', 'report']).optional(),
+  "endpointKey": zod.string().nullish(),
   "endpointUrl": zod.string(),
   "wsdlUrl": zod.string(),
   "format": zod.string(),
   "category": zod.string(),
   "schedule": zod.string(),
   "lastRunStatus": zod.string(),
-  "rowCount": zod.number().int()
+  "rowCount": zod.number().int(),
+  "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
 
 

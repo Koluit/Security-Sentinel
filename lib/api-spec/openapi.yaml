@@ -330,6 +330,8 @@ components:
         id: { type: string }
         tenantId: { type: string }
         name: { type: string }
+        sourceType: { type: string, enum: [prebuilt, report] }
+        endpointKey: { type: ["string", "null"] }
         endpointUrl: { type: string }
         wsdlUrl: { type: string }
         format: { type: string }
@@ -337,15 +339,18 @@ components:
         schedule: { type: string }
         lastRunStatus: { type: string }
         rowCount: { type: integer }
+        parameters: { type: object, additionalProperties: true }
     SentinelReportInput:
       type: object
-      required: [tenantId, name, endpointUrl, wsdlUrl, format, category, schedule]
+      required: [tenantId, name, format, category, schedule]
       properties:
         tenantId: { type: string }
         name: { type: string, minLength: 1 }
-        endpointUrl: { type: string, format: uri }
-        wsdlUrl: { type: string, format: uri }
-        format: { type: string, enum: [JSON, XML, SOAP] }
+        sourceType: { type: string, enum: [prebuilt, report] }
+        endpointKey: { type: string }
+        endpointUrl: { type: string }
+        wsdlUrl: { type: string }
+        format: { type: string, enum: [JSON, XML, SOAP, REST] }
         category: { type: string }
         schedule: { type: string }
         parameters: { type: object, additionalProperties: true }

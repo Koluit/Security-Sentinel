@@ -8,6 +8,14 @@ import { clerkClient, getAuth } from "@clerk/express";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, sentinelRecordsTable } from "@workspace/db";
 import {
+  buildPrebuiltSoapEnvelope,
+  buildPrivacyQueryUrl,
+  isPrebuiltEndpointKey,
+  parseSoapResponseRows,
+  PREBUILT_ENDPOINTS,
+  resolvePrebuiltUrls,
+} from "../lib/prebuilt-endpoints";
+import {
   CreateSentinelReportBody,
   CreateSentinelReportResponse,
   CreateSentinelTenantBody,
@@ -715,10 +723,6 @@ router.post("/sentinel/reports", async (req, res): Promise<void> => {
     return;
   }
   const input = parsed.data;
-  if (!isHttpsUrl(input.endpointUrl) || !isHttpsUrl(input.wsdlUrl)) {
-    res.status(400).json({ error: "Report endpoint and WSDL URLs must use HTTPS." });
-    return;
-  }
   if (!(await canAccessTenant(res, input.tenantId))) {
     res.status(403).json({ error: "Tenant access denied." });
     return;
@@ -728,24 +732,72 @@ router.post("/sentinel/reports", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Tenant not found." });
     return;
   }
+
+  const sourceType = input.sourceType === "prebuilt" ? "prebuilt" : "report";
+  const params = (input.parameters ?? {}) as Json;
+  let endpointUrl = input.endpointUrl?.trim() ?? "";
+  let wsdlUrl = input.wsdlUrl?.trim() ?? "";
+  let format = input.format;
+  let category = input.category;
+  let endpointKey: string | null = null;
+
+  if (sourceType === "prebuilt") {
+    if (!isPrebuiltEndpointKey(input.endpointKey)) {
+      res.status(400).json({ error: "Select a valid prebuilt Workday endpoint." });
+      return;
+    }
+    endpointKey = input.endpointKey;
+    try {
+      const resolved = resolvePrebuiltUrls(input.endpointKey, tenant.data, params);
+      endpointUrl = endpointUrl || resolved.endpointUrl;
+      wsdlUrl = wsdlUrl || resolved.wsdlUrl;
+      format = resolved.spec.format;
+      category = input.category || resolved.spec.category;
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Could not derive endpoint URL for this tenant." });
+      return;
+    }
+    if (!isHttpsUrl(endpointUrl) || (wsdlUrl && !isHttpsUrl(wsdlUrl))) {
+      res.status(400).json({ error: "Prebuilt endpoint URLs must use HTTPS." });
+      return;
+    }
+  } else {
+    if (!endpointUrl || !wsdlUrl || !isHttpsUrl(endpointUrl) || !isHttpsUrl(wsdlUrl)) {
+      res.status(400).json({ error: "Report endpoint and WSDL URLs are required and must use HTTPS." });
+      return;
+    }
+  }
+
   const id = randomUUID();
   const data: Json = {
-    id, tenantId: input.tenantId, name: input.name, endpointUrl: input.endpointUrl, wsdlUrl: input.wsdlUrl,
-    format: input.format, category: input.category, schedule: input.schedule, lastRunStatus: "Not run",
-    rowCount: 0, parameters: input.parameters ?? {}, fieldMapping: input.fieldMapping ?? {},
+    id,
+    tenantId: input.tenantId,
+    name: input.name,
+    sourceType,
+    endpointKey,
+    endpointUrl,
+    wsdlUrl,
+    format,
+    category,
+    schedule: input.schedule,
+    lastRunStatus: "Not run",
+    rowCount: 0,
+    parameters: params,
+    fieldMapping: input.fieldMapping ?? {},
   };
   await saveRecord("report", `report-${id}`, input.tenantId, data);
   const user = res.locals.sentinelUser as { id: string };
-  await addAudit(user.id, input.tenantId, "Added a custom report", input.name);
+  await addAudit(user.id, input.tenantId, sourceType === "prebuilt" ? "Added a prebuilt data source" : "Added a custom report", input.name);
   res.status(201).json(CreateSentinelReportResponse.parse(data));
 });
 
 router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   await ensureDemoData();
-  const report = await readRecord("report", `report-${id}`) ?? await readRecord("report", id);
+  const reportRecordId = (await readRecord("report", `report-${id}`)) ? `report-${id}` : id;
+  const report = await readRecord("report", reportRecordId);
   if (!report) {
-    res.status(404).json({ error: "Report not found." });
+    res.status(404).json({ error: "Data source not found." });
     return;
   }
   const tenantId = stringValue(report.tenantId);
@@ -763,14 +815,108 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
     const rows = events.slice(0, 4).map((event) => ({
       User: event.user, Timestamp: event.timestamp, "Source IP": event.ip, Action: event.action,
     }));
+    const demoOp = isPrebuiltEndpointKey(report.endpointKey)
+      ? PREBUILT_ENDPOINTS[report.endpointKey].operation
+      : "Get_Report_Data";
     res.json(PreviewSentinelReportResponse.parse({
-      operations: ["Get_Report_Data"],
+      operations: [demoOp],
       fields: ["User", "Timestamp", "Source IP", "Action"],
       rows,
     }));
     return;
   }
   try {
+    const credentials = decrypt(tenant.data.connectionCipher);
+    let token: string | undefined;
+    try {
+      token = await requestAccessToken(tenant.data, `tenant-${tenantId}`);
+    } catch {
+      // Basic / WS-Security authentication is a supported fallback when OAuth is unavailable.
+    }
+    const params = typeof report.parameters === "object" && report.parameters !== null ? report.parameters as Json : {};
+    const user = res.locals.sentinelUser as { id: string };
+
+    // Prebuilt REST endpoint (Privacy v1 Activity Logging)
+    if (report.sourceType === "prebuilt" && report.endpointKey === "privacy_activity_logging") {
+      if (!token) {
+        res.status(400).json({ error: "OAuth credentials are required to query the Workday Privacy REST API." });
+        return;
+      }
+      const queryUrl = buildPrivacyQueryUrl(stringValue(report.endpointUrl), params, 25);
+      const result = await authenticatedRequest(tenant.data, `tenant-${tenantId}`, queryUrl, {
+        headers: { accept: "application/json" },
+      });
+      if (result.status < 200 || result.status >= 300) {
+        res.status(502).json({ error: `Privacy API request returned HTTP ${result.status}` });
+        return;
+      }
+      const rows = parseResponseRows(result.body, String(result.headers["content-type"] ?? ""));
+      const fields = rows.length > 0 ? Object.keys(rows[0]) : ["activityAction", "requestTime", "systemAccount", "taskDisplayName"];
+      await saveRecord("report", reportRecordId, tenantId, {
+        ...report,
+        lastRunStatus: "Success",
+        rowCount: rows.length,
+      });
+      await addAudit(user.id, tenantId, "Previewed a prebuilt data source", stringValue(report.name));
+      res.json(PreviewSentinelReportResponse.parse({
+        operations: ["GET /activityLogging"],
+        fields,
+        rows,
+      }));
+      return;
+    }
+
+    // Prebuilt SOAP endpoints
+    if (report.sourceType === "prebuilt" && isPrebuiltEndpointKey(report.endpointKey)) {
+      const spec = PREBUILT_ENDPOINTS[report.endpointKey];
+      const hasIsu = Boolean(credentials.isuUsername && credentials.isuPassword);
+      if (!token && !hasIsu) {
+        res.status(400).json({ error: "Configure OAuth or Integration System User credentials before previewing SOAP endpoints." });
+        return;
+      }
+      const wsse = !token && hasIsu
+        ? {
+            username: stringValue(credentials.isuUsername),
+            password: stringValue(credentials.isuPassword),
+            tenantId: stringValue(tenant.data.tenantId),
+          }
+        : undefined;
+      const envelope = buildPrebuiltSoapEnvelope(report.endpointKey, params, wsse);
+      const soapEndpoint = stringValue(report.endpointUrl);
+      const result = token
+        ? await authenticatedRequest(tenant.data, `tenant-${tenantId}`, soapEndpoint, {
+            method: "POST",
+            headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
+            body: envelope,
+          })
+        : await safeRequest(soapEndpoint, {
+            method: "POST",
+            headers: { "content-type": "text/xml; charset=utf-8", soapaction: spec.operation },
+            body: envelope,
+          });
+      if (result.status < 200 || result.status >= 300) {
+        const faultMatch = result.body.match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
+        const faultDetail = faultMatch ? ` — ${faultMatch[1].trim().slice(0, 180)}` : "";
+        res.status(502).json({ error: `SOAP request returned HTTP ${result.status}${faultDetail}` });
+        return;
+      }
+      const rows = parseSoapResponseRows(result.body, spec.responseItemTag);
+      const fields = rows.length > 0 ? [...new Set(rows.flatMap((row) => Object.keys(row)))].slice(0, 40) : [];
+      await saveRecord("report", reportRecordId, tenantId, {
+        ...report,
+        lastRunStatus: "Success",
+        rowCount: rows.length,
+      });
+      await addAudit(user.id, tenantId, "Previewed a prebuilt data source", stringValue(report.name));
+      res.json(PreviewSentinelReportResponse.parse({
+        operations: [spec.operation],
+        fields,
+        rows,
+      }));
+      return;
+    }
+
+    // Custom RaaS Report
     const wsdlResult = await safeRequest(stringValue(report.wsdlUrl), { headers: { accept: "text/xml, application/xml" } });
     if (wsdlResult.status < 200 || wsdlResult.status >= 300) {
       res.status(502).json({ error: `WSDL request returned HTTP ${wsdlResult.status}` });
@@ -778,13 +924,6 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
     }
     const operations = parseXmlNames(wsdlResult.body, "operation");
     const fields = parseXmlNames(wsdlResult.body, "element");
-    const credentials = decrypt(tenant.data.connectionCipher);
-    let token: string | undefined;
-    try {
-      token = await requestAccessToken(tenant.data, `tenant-${tenantId}`);
-    } catch {
-      // Basic authentication is a supported fallback for RaaS-only connections.
-    }
     const headers: Record<string, string> = { accept: "application/json, application/xml, text/xml" };
     if (token) headers.authorization = `Bearer ${token}`;
     else if (credentials.isuUsername && credentials.isuPassword) {
@@ -793,8 +932,7 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
       res.status(400).json({ error: "Configure OAuth or the optional integration user before previewing live data." });
       return;
     }
-    let endpoint = new URL(stringValue(report.endpointUrl));
-    const params = typeof report.parameters === "object" && report.parameters !== null ? report.parameters as Json : {};
+    const endpoint = new URL(stringValue(report.endpointUrl));
     for (const [key, value] of Object.entries(params)) {
       const resolvedValue = value === "last_24_hours" ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() : String(value);
       endpoint.searchParams.set(key, resolvedValue);
@@ -830,12 +968,16 @@ router.post("/sentinel/reports/:id/preview", async (req, res): Promise<void> => 
       return;
     }
     const rows = parseResponseRows(result.body, String(result.headers["content-type"] ?? ""));
-    const user = res.locals.sentinelUser as { id: string };
+    await saveRecord("report", reportRecordId, tenantId, {
+      ...report,
+      lastRunStatus: "Success",
+      rowCount: rows.length,
+    });
     await addAudit(user.id, tenantId, "Previewed a custom report", stringValue(report.name));
     res.json(PreviewSentinelReportResponse.parse({ operations, fields, rows }));
   } catch (error) {
-    req.log.warn({ err: error }, "Custom report preview failed");
-    res.status(502).json({ error: error instanceof Error ? error.message : "Report preview failed." });
+    req.log.warn({ err: error }, "Data source preview failed");
+    res.status(502).json({ error: error instanceof Error ? error.message : "Data source preview failed." });
   }
 });
 

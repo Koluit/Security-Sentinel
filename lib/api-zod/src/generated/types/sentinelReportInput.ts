@@ -8,13 +8,16 @@
 import type { SentinelReportInputFieldMapping } from './sentinelReportInputFieldMapping';
 import type { SentinelReportInputFormat } from './sentinelReportInputFormat';
 import type { SentinelReportInputParameters } from './sentinelReportInputParameters';
+import type { SentinelReportInputSourceType } from './sentinelReportInputSourceType';
 
 export interface SentinelReportInput {
   tenantId: string;
   /** @minLength 1 */
   name: string;
-  endpointUrl: string;
-  wsdlUrl: string;
+  sourceType?: SentinelReportInputSourceType;
+  endpointKey?: string;
+  endpointUrl?: string;
+  wsdlUrl?: string;
   format: SentinelReportInputFormat;
   category: string;
   schedule: string;

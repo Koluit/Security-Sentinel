@@ -5,11 +5,16 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SentinelReportParameters } from './sentinelReportParameters';
+import type { SentinelReportSourceType } from './sentinelReportSourceType';
 
 export interface SentinelReport {
   id: string;
   tenantId: string;
   name: string;
+  sourceType?: SentinelReportSourceType;
+  /** @nullable */
+  endpointKey?: string | null;
   endpointUrl: string;
   wsdlUrl: string;
   format: string;
@@ -17,4 +22,5 @@ export interface SentinelReport {
   schedule: string;
   lastRunStatus: string;
   rowCount: number;
+  parameters?: SentinelReportParameters;
 }

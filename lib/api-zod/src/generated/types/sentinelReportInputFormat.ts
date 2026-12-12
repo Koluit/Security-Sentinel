@@ -13,4 +13,5 @@ export const SentinelReportInputFormat = {
   JSON: 'JSON',
   XML: 'XML',
   SOAP: 'SOAP',
+  REST: 'REST',
 } as const;

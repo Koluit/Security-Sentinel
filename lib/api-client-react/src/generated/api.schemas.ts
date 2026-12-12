@@ -43,10 +43,23 @@ export interface ConnectionTestResult {
   soap: string;
 }
 
+export type SentinelReportSourceType = typeof SentinelReportSourceType[keyof typeof SentinelReportSourceType];
+
+
+export const SentinelReportSourceType = {
+  prebuilt: 'prebuilt',
+  report: 'report',
+} as const;
+
+export type SentinelReportParameters = { [key: string]: unknown };
+
 export interface SentinelReport {
   id: string;
   tenantId: string;
   name: string;
+  sourceType?: SentinelReportSourceType;
+  /** @nullable */
+  endpointKey?: string | null;
   endpointUrl: string;
   wsdlUrl: string;
   format: string;
@@ -54,7 +67,16 @@ export interface SentinelReport {
   schedule: string;
   lastRunStatus: string;
   rowCount: number;
+  parameters?: SentinelReportParameters;
 }
+
+export type SentinelReportInputSourceType = typeof SentinelReportInputSourceType[keyof typeof SentinelReportInputSourceType];
+
+
+export const SentinelReportInputSourceType = {
+  prebuilt: 'prebuilt',
+  report: 'report',
+} as const;
 
 export type SentinelReportInputFormat = typeof SentinelReportInputFormat[keyof typeof SentinelReportInputFormat];
 
@@ -63,6 +85,7 @@ export const SentinelReportInputFormat = {
   JSON: 'JSON',
   XML: 'XML',
   SOAP: 'SOAP',
+  REST: 'REST',
 } as const;
 
 export type SentinelReportInputParameters = { [key: string]: unknown };
@@ -73,8 +96,10 @@ export interface SentinelReportInput {
   tenantId: string;
   /** @minLength 1 */
   name: string;
-  endpointUrl: string;
-  wsdlUrl: string;
+  sourceType?: SentinelReportInputSourceType;
+  endpointKey?: string;
+  endpointUrl?: string;
+  wsdlUrl?: string;
   format: SentinelReportInputFormat;
   category: string;
   schedule: string;
