@@ -764,6 +764,7 @@ components:
         resolvedChannel: { type: ["string", "null"] }
         status: { type: string, enum: [sent, failed] }
         sentBy: { type: ["string", "null"] }
+        sentByLabel: { type: ["string", "null"] }
         note: { type: ["string", "null"] }
         messageTs: { type: ["string", "null"] }
         error: { type: ["string", "null"] }

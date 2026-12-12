@@ -33,6 +33,16 @@ function formatDeliveryTime(iso: string): string {
   });
 }
 
+function formatDispatcherLabel(delivery: SentinelSlackDeliveryLog): string | null {
+  if (delivery.trigger === "automatic") return null;
+  const label = delivery.sentByLabel?.trim();
+  if (label) return label;
+  const raw = delivery.sentBy?.trim();
+  if (!raw) return null;
+  if (/^user_[a-zA-Z0-9]+$/.test(raw)) return "Team member";
+  return raw;
+}
+
 export default function AlertSlackSection({
   alertId,
   tenantId,
@@ -308,6 +318,7 @@ export default function AlertSlackSection({
               {deliveries.map((delivery) => {
                 const isSent = delivery.status === "sent";
                 const isRetrying = retryingId === delivery.id && dispatch.isPending;
+                const dispatcher = formatDispatcherLabel(delivery);
                 return (
                   <li
                     key={delivery.id}
@@ -321,7 +332,14 @@ export default function AlertSlackSection({
                         {isSent ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                         {isSent ? "Sent" : "Failed"}
                       </span>
-                      <span className="slack-history-trigger">
+                      <span
+                        className="slack-history-trigger"
+                        title={
+                          delivery.trigger === "automatic"
+                            ? "System-triggered automatic dispatch"
+                            : "Manually dispatched by an analyst"
+                        }
+                      >
                         {delivery.trigger === "automatic" ? "Auto" : "Manual"}
                       </span>
                       <span className="slack-history-target mono" title={delivery.target}>
@@ -332,6 +350,13 @@ export default function AlertSlackSection({
                         {formatDeliveryTime(delivery.sentAt)}
                       </span>
                     </div>
+
+                    {dispatcher && (
+                      <div className="slack-history-meta" data-testid="slack-delivery-sender">
+                        <span>Sent by</span>{" "}
+                        <strong title={delivery.sentBy ?? dispatcher}>{dispatcher}</strong>
+                      </div>
+                    )}
 
                     {!isSent && (
                       <div className="slack-history-error-row">

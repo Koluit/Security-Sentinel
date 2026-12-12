@@ -410,6 +410,7 @@ export const ListSentinelAlertSlackDeliveriesResponseItem = zod.object({
   "resolvedChannel": zod.string().nullish(),
   "status": zod.enum(['sent', 'failed']),
   "sentBy": zod.string().nullish(),
+  "sentByLabel": zod.string().nullish(),
   "note": zod.string().nullish(),
   "messageTs": zod.string().nullish(),
   "error": zod.string().nullish(),

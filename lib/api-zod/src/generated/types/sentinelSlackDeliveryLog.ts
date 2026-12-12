@@ -22,6 +22,8 @@ export interface SentinelSlackDeliveryLog {
   /** @nullable */
   sentBy?: string | null;
   /** @nullable */
+  sentByLabel?: string | null;
+  /** @nullable */
   note?: string | null;
   /** @nullable */
   messageTs?: string | null;

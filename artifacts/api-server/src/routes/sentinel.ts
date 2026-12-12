@@ -84,6 +84,7 @@ type SafeRequestOptions = {
 const router: IRouter = Router();
 const tokenCache = new Map<string, { value: string; expiresAt: number }>();
 const requestWindows = new Map<string, { startedAt: number; count: number }>();
+const userLabelCache = new Map<string, { label: string | null; expiresAt: number }>();
 const demoTenantId = "demo";
 const severityNames = ["Critical", "High", "Medium", "Low", "Info"] as const;
 
@@ -894,6 +895,50 @@ function toSlackAlertPayload(alert: Json): SlackAlertPayload {
 
 type SlackDeliveryTrigger = "automatic" | "manual";
 
+function formatClerkUserLabel(identity: {
+  fullName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  username?: string | null;
+  primaryEmailAddress?: { emailAddress?: string | null } | null;
+  emailAddresses?: Array<{ id?: string; emailAddress?: string | null }>;
+  primaryEmailAddressId?: string | null;
+}): string | null {
+  const fullName = identity.fullName?.trim();
+  if (fullName) return fullName;
+  const nameParts = [identity.firstName?.trim(), identity.lastName?.trim()].filter(Boolean);
+  if (nameParts.length > 0) return nameParts.join(" ");
+  const primaryEmail =
+    identity.primaryEmailAddress?.emailAddress?.trim()
+    || identity.emailAddresses?.find((e) => e.id && e.id === identity.primaryEmailAddressId)?.emailAddress?.trim()
+    || identity.emailAddresses?.[0]?.emailAddress?.trim();
+  if (primaryEmail) return primaryEmail;
+  const username = identity.username?.trim();
+  if (username) return username;
+  return null;
+}
+
+async function resolveUserDisplayLabel(userId: string): Promise<string | null> {
+  const trimmedId = userId.trim();
+  if (!trimmedId) return null;
+  const cached = userLabelCache.get(trimmedId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.label;
+  }
+  try {
+    const identity = await clerkClient.users.getUser(trimmedId);
+    const label = formatClerkUserLabel(identity);
+    userLabelCache.set(trimmedId, {
+      label,
+      expiresAt: Date.now() + (label ? 5 * 60_000 : 60_000),
+    });
+    return label;
+  } catch {
+    userLabelCache.set(trimmedId, { label: null, expiresAt: Date.now() + 60_000 });
+    return null;
+  }
+}
+
 async function recordSlackDelivery(entry: {
   alertId: string;
   tenantId: string;
@@ -903,6 +948,7 @@ async function recordSlackDelivery(entry: {
   resolvedChannel: string | null;
   status: "sent" | "failed";
   sentBy: string | null;
+  sentByLabel: string | null;
   note: string | null;
   messageTs: string | null;
   error: string | null;
@@ -919,6 +965,7 @@ async function recordSlackDelivery(entry: {
     resolvedChannel: entry.resolvedChannel,
     status: entry.status,
     sentBy: entry.sentBy,
+    sentByLabel: entry.sentByLabel,
     note: entry.note,
     messageTs: entry.messageTs,
     error: entry.error,
@@ -937,6 +984,7 @@ function publicSlackDelivery(record: Json) {
     resolvedChannel: typeof record.resolvedChannel === "string" ? record.resolvedChannel : null,
     status: (record.status === "sent" ? "sent" : "failed") as "sent" | "failed",
     sentBy: typeof record.sentBy === "string" ? record.sentBy : null,
+    sentByLabel: typeof record.sentByLabel === "string" && record.sentByLabel.trim().length > 0 ? record.sentByLabel.trim() : null,
     note: typeof record.note === "string" && record.note.trim().length > 0 ? record.note : null,
     messageTs: typeof record.messageTs === "string" ? record.messageTs : null,
     error: typeof record.error === "string" ? record.error : null,
@@ -982,6 +1030,7 @@ async function notifySlackForNewAlerts(tenantId: string, newAlerts: Json[]): Pro
         resolvedChannel: outcome.resolvedChannel,
         status: outcome.ok ? "sent" : "failed",
         sentBy: null,
+        sentByLabel: null,
         note: null,
         messageTs: outcome.messageTs,
         error: outcome.error,
@@ -1591,7 +1640,7 @@ router.get("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
   }
   const tenantId = stringValue(alert.tenantId);
   const canonicalAlertId = stringValue(alert.id, id);
-  const deliveries = (await readRecords("slack_delivery", tenantId))
+  const rawDeliveries = (await readRecords("slack_delivery", tenantId))
     .filter((entry) => {
       const entryAlertId = stringValue(entry.alertId);
       return entryAlertId === canonicalAlertId || entryAlertId === id;
@@ -1599,6 +1648,27 @@ router.get("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
     .sort((a, b) => stringValue(b.sentAt).localeCompare(stringValue(a.sentAt)))
     .slice(0, 25)
     .map(publicSlackDelivery);
+
+  const missingLabelUserIds = [
+    ...new Set(
+      rawDeliveries
+        .filter((item) => item.trigger === "manual" && !item.sentByLabel && item.sentBy)
+        .map((item) => item.sentBy as string),
+    ),
+  ];
+  const resolvedLabels = new Map<string, string | null>();
+  if (missingLabelUserIds.length > 0) {
+    await Promise.all(
+      missingLabelUserIds.map(async (uid) => {
+        resolvedLabels.set(uid, await resolveUserDisplayLabel(uid));
+      }),
+    );
+  }
+  const deliveries = rawDeliveries.map((item) =>
+    item.trigger === "manual" && !item.sentByLabel && item.sentBy
+      ? { ...item, sentByLabel: resolvedLabels.get(item.sentBy) ?? null }
+      : item,
+  );
   res.json(ListSentinelAlertSlackDeliveriesResponse.parse(deliveries));
 });
 
@@ -1646,6 +1716,7 @@ router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
   const tenant = await getTenantByPublicId(tenantId);
   const tenantName = stringValue(tenant?.data.name, tenantId);
   const user = res.locals.sentinelUser as { id: string };
+  const sentByLabel = await resolveUserDisplayLabel(user.id);
   const outcome = await sendSlackAlertMessage(safeRequest, {
     botToken,
     tenantName,
@@ -1653,7 +1724,7 @@ router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
     target,
     alert: toSlackAlertPayload(alert),
     note: parsed.data.note,
-    sentBy: user.id,
+    sentBy: sentByLabel ?? user.id,
   });
 
   await recordSlackDelivery({
@@ -1665,6 +1736,7 @@ router.post("/sentinel/alerts/:id/slack", async (req, res): Promise<void> => {
     resolvedChannel: outcome.resolvedChannel,
     status: outcome.ok ? "sent" : "failed",
     sentBy: user.id,
+    sentByLabel,
     note: parsed.data.note?.trim() || null,
     messageTs: outcome.messageTs,
     error: outcome.error,
