@@ -23,6 +23,7 @@ import {
   getListSentinelTenantsQueryKey, getListSentinelAlertsQueryKey,
   getListSentinelRecommendationsQueryKey, getHealthCheckQueryKey,
   useGetSentinelSession, getGetSentinelSessionQueryKey,
+  useListSentinelAssignees, getListSentinelAssigneesQueryKey, type SentinelAssignee,
 } from '@workspace/api-client-react';
 import {
   Activity, AlertTriangle, ArrowUpRight, ArrowUpRightFromSquare, Bell,
@@ -161,16 +162,43 @@ function SignOutControl({ compact = false }: { compact?: boolean }) {
 }
 function PanelHeading({ eyebrow, title, action }: { eyebrow: string; title: string; action?: React.ReactNode }) { return <div className="panel-heading"><div><div className="eyebrow">{eyebrow}</div><h2 className="display">{title}</h2></div>{action}</div>; }
 function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="empty-state"><div className="empty-icon">{icon}</div><strong>{title}</strong><span>{text}</span></div>; }
+function formatAssigneeOption(member: SentinelAssignee) {
+  const name = member.displayName?.trim() || '';
+  const email = member.email?.trim() || '';
+  if (name && email && name.toLowerCase() !== email.toLowerCase()) {
+    return `${name} (${email})`;
+  }
+  return member.label;
+}
 function AlertsPage({ alerts, tenantId, canSendSlack }: { alerts: Alert[]; tenantId: string; canSendSlack: boolean }) {
   const [filter, setFilter] = useState('All alerts'); const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Alert | null>(null);
   const qc = useQueryClient(); const update = useUpdateSentinelAlert();
   const filtered = useMemo(() => alerts.filter(a => (filter === 'All alerts' || a.severity.toLowerCase() === filter.toLowerCase()) && `${a.rule} ${a.user} ${a.status}`.toLowerCase().includes(search.toLowerCase())), [alerts, filter, search]);
-  function changeAlert(id: string, status: string, assignee?: string, notes?: string) { update.mutate({ id, data: { status, ...(assignee ? { assignee } : {}), ...(notes !== undefined ? { notes } : {}) } }, { onSuccess: () => { void qc.invalidateQueries({ queryKey: getListSentinelAlertsQueryKey({ tenantId }) }); } }); }
+  function changeAlert(id: string, status: string, assignee?: string, notes?: string) {
+    const normalizedAssignee = assignee !== undefined ? (assignee.trim() || null) : undefined;
+    update.mutate(
+      { id, data: { status, ...(normalizedAssignee !== undefined ? { assignee: normalizedAssignee } : {}), ...(notes !== undefined ? { notes } : {}) } },
+      {
+        onSuccess: (updated) => {
+          setSelected(updated as Alert);
+          void qc.invalidateQueries({ queryKey: getListSentinelAlertsQueryKey({ tenantId }) });
+        },
+      },
+    );
+  }
   return <><div className="toolbar"><div className="filter-tabs">{['All alerts','Critical','High','Medium','Low'].map(f=><button className={cx('filter-tab', filter===f && 'filter-active')} key={f} onClick={()=>setFilter(f)}>{f}{f==='All alerts'&&<span>{alerts.length}</span>}</button>)}</div><label className="search-field"><Search size={16} /><input data-testid="input-alert-search" placeholder="Search alerts" value={search} onChange={e=>setSearch(e.target.value)} /></label></div><div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>SEVERITY</th><th>DETECTION</th><th>USER</th><th>FIRST SEEN</th><th>OCCURRENCES</th><th>STATUS</th><th></th></tr></thead><tbody>{filtered.map(a=><tr key={a.id} onClick={()=>setSelected(a)} className="click-row"><td><span className={cx('severity-label',severityClass(a.severity))}><i className="severity-dot" />{a.severity}</span></td><td className="table-primary">{a.rule}</td><td>{a.user}</td><td className="mono table-muted">{dateLabel(a.firstSeen)}</td><td className="mono">{a.count}</td><td><span className={cx('status-pill',a.status.toLowerCase()==='open'?'status-open':'status-neutral')}>{a.status}</span></td><td><button className="icon-button row-action" onClick={e=>{e.stopPropagation();setSelected(a)}} aria-label="View alert details"><MoreHorizontal size={17}/></button></td></tr>)}</tbody></table>{filtered.length===0&&<EmptyState icon={<ShieldCheck size={20}/>} title="No matching alerts" text="Try broadening the search or changing the severity filter."/>}</div></div>{selected&&<AlertDrawer key={selected.id} alert={selected} onClose={()=>setSelected(null)} onStatus={changeAlert} pending={update.isPending} canSendSlack={canSendSlack}/>}</>;
 }
 function AlertDrawer({ alert, onClose, onStatus, pending, canSendSlack }: { alert: Alert; onClose: () => void; onStatus: (id:string,status:string,assignee?:string,notes?:string)=>void; pending: boolean; canSendSlack: boolean }) {
-  const [note,setNote]=useState(alert.notes??''); const [assignee,setAssignee]=useState(alert.assignee??'');
-  return <div className="drawer-scrim" onMouseDown={onClose}><aside className="detail-drawer" onMouseDown={e=>e.stopPropagation()}><div className="drawer-top"><span className="eyebrow">ALERT INVESTIGATION</span><button className="icon-button" onClick={onClose} aria-label="Close alert"><X size={18}/></button></div><span className={cx('severity-label',severityClass(alert.severity))}><i className="severity-dot"/> {alert.severity}</span><h2 className="display drawer-title">{alert.rule}</h2><div className="drawer-subtitle">Triggered for <strong>{alert.user}</strong></div><div className="drawer-facts"><div><span>FIRST SEEN</span><strong>{dateLabel(alert.firstSeen)}</strong></div><div><span>LAST SEEN</span><strong>{dateLabel(alert.lastSeen)}</strong></div><div><span>OCCURRENCES</span><strong>{alert.count}</strong></div><div><span>STATUS</span><strong>{alert.status}</strong></div></div><div className="drawer-section"><div className="eyebrow">EVIDENCE</div>{(alert.evidence??[]).map((e,i)=><div className="evidence-item" key={i}><span className="evidence-bullet"/>{e}</div>)}</div><AlertSlackSection alertId={alert.id} tenantId={alert.tenantId} canSend={canSendSlack} /><label className="field-label">Assign to<input className="form-input" value={assignee} onChange={e=>setAssignee(e.target.value)} placeholder="Operator name or email"/></label><label className="field-label">Investigation notes<textarea className="form-input" value={note} onChange={e=>setNote(e.target.value)} placeholder="Add context for your team…" rows={3}/></label><div className="drawer-actions"><button className="button button-quiet" disabled={pending} onClick={()=>onStatus(alert.id,'Resolved',assignee,note)}>Mark resolved</button><button className="button button-primary" disabled={pending} onClick={()=>onStatus(alert.id,'Investigating',assignee,note)}>{pending?'Saving…':'Save investigation'}</button></div></aside></div>;
+  const [note, setNote] = useState(alert.notes ?? '');
+  const [assignee, setAssignee] = useState(alert.assignee?.trim() ?? '');
+  const assigneesQuery = useListSentinelAssignees({
+    query: { enabled: canSendSlack, queryKey: getListSentinelAssigneesQueryKey() },
+  });
+  const assignees = assigneesQuery.data ?? [];
+  const savedAssignee = alert.assignee?.trim() ?? '';
+  const hasMatchingAssignee = savedAssignee !== '' && assignees.some((member) => member.label === savedAssignee);
+  const legacyAssignee = savedAssignee && !hasMatchingAssignee ? savedAssignee : '';
+  return <div className="drawer-scrim" onMouseDown={onClose}><aside className="detail-drawer" onMouseDown={e=>e.stopPropagation()}><div className="drawer-top"><span className="eyebrow">ALERT INVESTIGATION</span><button className="icon-button" onClick={onClose} aria-label="Close alert"><X size={18}/></button></div><span className={cx('severity-label',severityClass(alert.severity))}><i className="severity-dot"/> {alert.severity}</span><h2 className="display drawer-title">{alert.rule}</h2><div className="drawer-subtitle">Triggered for <strong>{alert.user}</strong></div><div className="drawer-facts"><div><span>FIRST SEEN</span><strong>{dateLabel(alert.firstSeen)}</strong></div><div><span>LAST SEEN</span><strong>{dateLabel(alert.lastSeen)}</strong></div><div><span>OCCURRENCES</span><strong>{alert.count}</strong></div><div><span>STATUS</span><strong>{alert.status}</strong></div></div><div className="drawer-section"><div className="eyebrow">EVIDENCE</div>{(alert.evidence??[]).map((e,i)=><div className="evidence-item" key={i}><span className="evidence-bullet"/>{e}</div>)}</div><AlertSlackSection alertId={alert.id} tenantId={alert.tenantId} canSend={canSendSlack} /><label className="field-label">Assign to<select className="form-input" data-testid="select-alert-assignee" value={assignee} onChange={e=>setAssignee(e.target.value)} disabled={!canSendSlack || pending}><option value="">Unassigned</option>{legacyAssignee && <option value={legacyAssignee}>{legacyAssignee} (current)</option>}{assignees.map((member) => <option key={member.userId} value={member.label}>{formatAssigneeOption(member)}</option>)}{assigneesQuery.isLoading && <option disabled value="__loading__">Loading team members…</option>}</select>{assigneesQuery.isError && <span className="form-error">Unable to load team members.</span>}</label><label className="field-label">Investigation notes<textarea className="form-input" value={note} onChange={e=>setNote(e.target.value)} placeholder="Add context for your team…" rows={3}/></label><div className="drawer-actions"><button className="button button-quiet" disabled={pending || !canSendSlack} onClick={()=>onStatus(alert.id,'Resolved',assignee,note)}>Mark resolved</button><button className="button button-primary" disabled={pending || !canSendSlack} onClick={()=>onStatus(alert.id,'Investigating',assignee,note)}>{pending?'Saving…':'Save investigation'}</button></div></aside></div>;
 }
 function AuditPage({ events }: { events: Event[] }) {
   const [search,setSearch]=useState(''); const [severity,setSeverity]=useState('All severity'); const [date,setDate]=useState('');

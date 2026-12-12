@@ -42,6 +42,7 @@ import type {
   SentinelAlertUpdate,
   SentinelAppUser,
   SentinelAppUserUpdate,
+  SentinelAssignee,
   SentinelEvent,
   SentinelLlmIntegration,
   SentinelLlmIntegrationInput,
@@ -406,6 +407,83 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateSentinelUserMutationOptions(options));
     }
+
+export const getListSentinelAssigneesUrl = () => {
+
+
+
+
+  return `/api/sentinel/assignees`
+}
+
+/**
+ * @summary List assignable team members for alert triage
+ */
+export const listSentinelAssignees = async ( options?: Parameters<typeof customFetch>[1]): Promise<SentinelAssignee[]> => {
+
+  return customFetch<SentinelAssignee[]>(getListSentinelAssigneesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSentinelAssigneesQueryKey = () => {
+    return [
+    `/api/sentinel/assignees`
+    ] as const;
+    }
+
+
+export const getListSentinelAssigneesQueryOptions = <TData = Awaited<ReturnType<typeof listSentinelAssignees>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSentinelAssignees>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSentinelAssigneesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSentinelAssignees>>> = ({ signal }) => listSentinelAssignees({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSentinelAssignees>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSentinelAssigneesQueryResult = NonNullable<Awaited<ReturnType<typeof listSentinelAssignees>>>
+export type ListSentinelAssigneesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List assignable team members for alert triage
+ */
+
+export function useListSentinelAssignees<TData = Awaited<ReturnType<typeof listSentinelAssignees>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSentinelAssignees>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSentinelAssigneesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetSentinelOverviewUrl = (params: GetSentinelOverviewParams,) => {
   const normalizedParams = new URLSearchParams();

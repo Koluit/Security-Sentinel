@@ -52,6 +52,19 @@ export const UpdateSentinelUserResponse = zod.object({
 
 
 /**
+ * @summary List assignable team members for alert triage
+ */
+export const ListSentinelAssigneesResponseItem = zod.object({
+  "userId": zod.string(),
+  "displayName": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "label": zod.string(),
+  "role": zod.enum(['Admin', 'Analyst'])
+})
+export const ListSentinelAssigneesResponse = zod.array(ListSentinelAssigneesResponseItem)
+
+
+/**
  * @summary Get tenant security overview
  */
 export const GetSentinelOverviewQueryParams = zod.object({
@@ -482,7 +495,7 @@ export const UpdateSentinelAlertParams = zod.object({
 
 export const UpdateSentinelAlertBody = zod.object({
   "status": zod.string().optional(),
-  "assignee": zod.string().optional(),
+  "assignee": zod.string().nullish(),
   "notes": zod.string().optional()
 })
 

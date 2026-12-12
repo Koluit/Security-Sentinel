@@ -372,4 +372,125 @@ describe("Analyst display names in user management and audit events", () => {
       await harness.close();
     }
   });
+
+  it("lists assignable team members for Admins and Analysts, blocks Viewers, and records alert assignment cleanly", async () => {
+    const clerkDirectory: Record<string, ClerkUserIdentity> = {
+      user_admin123: {
+        firstName: "Maya",
+        lastName: "Lin",
+        primaryEmailAddress: { emailAddress: "maya.lin@northstar.example" },
+      },
+      user_analyst456: {
+        firstName: "Alex",
+        lastName: "Rivera",
+        primaryEmailAddress: { emailAddress: "alex.rivera@northstar.example" },
+      },
+      user_viewer789: {
+        firstName: "Sam",
+        lastName: "Observer",
+        primaryEmailAddress: { emailAddress: "sam.observer@northstar.example" },
+      },
+    };
+
+    const harness = await createHarness({
+      users: {
+        user_admin123: { role: "Admin", tenantIds: ["demo"] },
+        user_analyst456: { role: "Analyst", tenantIds: ["demo"] },
+        user_viewer789: { role: "Viewer", tenantIds: ["demo"] },
+      },
+      getClerkUser: async (uid) => clerkDirectory[uid] ?? null,
+    });
+
+    try {
+      await harness.store.saveRecord("tenant", "tenant-demo", "demo", {
+        id: "demo",
+        name: "Demo Tenant",
+        tenantId: "demo_tenant",
+        demo: true,
+        connectionConfigured: false,
+      });
+      await harness.store.saveRecord("alert", "alt-assign-1", "demo", {
+        id: "alt-assign-1",
+        tenantId: "demo",
+        severity: "Critical",
+        rule: "Privileged role granted",
+        user: "worker@demo.example",
+        firstSeen: "2026-12-12T08:00:00.000Z",
+        lastSeen: "2026-12-12T08:15:00.000Z",
+        count: 1,
+        status: "Open",
+        assignee: "legacy-oncall@demo.example",
+        notes: "",
+        evidence: ["Added to Security Admin"],
+      });
+
+      // Analyst can fetch assignable team members (only Admin + Analyst, sorted alphabetically)
+      const analystRes = await harness.request("/api/sentinel/assignees", { userId: "user_analyst456" });
+      assert.equal(analystRes.status, 200);
+      const assignees = analystRes.json as Array<{
+        userId: string;
+        displayName: string | null;
+        email: string | null;
+        label: string;
+        role: string;
+      }>;
+      assert.deepEqual(assignees, [
+        {
+          userId: "user_analyst456",
+          displayName: "Alex Rivera",
+          email: "alex.rivera@northstar.example",
+          label: "Alex Rivera",
+          role: "Analyst",
+        },
+        {
+          userId: "user_admin123",
+          displayName: "Maya Lin",
+          email: "maya.lin@northstar.example",
+          label: "Maya Lin",
+          role: "Admin",
+        },
+      ]);
+
+      // Admin can also fetch assignable team members
+      const adminRes = await harness.request("/api/sentinel/assignees", { userId: "user_admin123" });
+      assert.equal(adminRes.status, 200);
+      assert.equal((adminRes.json as unknown[]).length, 2);
+
+      // Viewer is blocked from listing assignable team members
+      const viewerRes = await harness.request("/api/sentinel/assignees", { userId: "user_viewer789" });
+      assert.equal(viewerRes.status, 403);
+
+      // Assigning an alert records the chosen analyst label cleanly
+      const assignRes = await harness.request("/api/sentinel/alerts/alt-assign-1", {
+        method: "PATCH",
+        userId: "user_analyst456",
+        body: { status: "Investigating", assignee: "  Maya Lin  ", notes: "Escalating to Maya" },
+      });
+      assert.equal(assignRes.status, 200);
+      const assigned = assignRes.json as { status: string; assignee: string | null; notes: string };
+      assert.equal(assigned.status, "Investigating");
+      assert.equal(assigned.assignee, "Maya Lin");
+      assert.equal(assigned.notes, "Escalating to Maya");
+
+      // Unassigning an alert clears assignee to null cleanly
+      const unassignRes = await harness.request("/api/sentinel/alerts/alt-assign-1", {
+        method: "PATCH",
+        userId: "user_admin123",
+        body: { status: "Resolved", assignee: null },
+      });
+      assert.equal(unassignRes.status, 200);
+      const unassigned = unassignRes.json as { status: string; assignee: string | null };
+      assert.equal(unassigned.status, "Resolved");
+      assert.equal(unassigned.assignee, null);
+
+      // Audit trail records both assignment and unassignment cleanly
+      const eventsRes = await harness.request("/api/sentinel/events?tenantId=demo", { userId: "user_admin123" });
+      assert.equal(eventsRes.status, 200);
+      const events = eventsRes.json as Array<{ user: string; action: string }>;
+      assert.ok(events.some((e) => e.user === "Alex Rivera" && e.action.includes("assigned to Maya Lin")));
+      assert.ok(events.some((e) => e.user === "Maya Lin" && e.action.includes("unassigned")));
+    } finally {
+      await harness.close();
+    }
+  });
 });

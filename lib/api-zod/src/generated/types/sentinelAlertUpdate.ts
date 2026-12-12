@@ -8,6 +8,7 @@
 
 export interface SentinelAlertUpdate {
   status?: string;
-  assignee?: string;
+  /** @nullable */
+  assignee?: string | null;
   notes?: string;
 }

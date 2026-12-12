@@ -39,6 +39,8 @@ export * from './sentinelAppUser';
 export * from './sentinelAppUserRole';
 export * from './sentinelAppUserUpdate';
 export * from './sentinelAppUserUpdateRole';
+export * from './sentinelAssignee';
+export * from './sentinelAssigneeRole';
 export * from './sentinelEvent';
 export * from './sentinelEventRawPayload';
 export * from './sentinelLlmIntegration';

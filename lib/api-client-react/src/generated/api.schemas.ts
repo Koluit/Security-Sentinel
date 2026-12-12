@@ -137,7 +137,8 @@ export interface SentinelAlert {
 
 export interface SentinelAlertUpdate {
   status?: string;
-  assignee?: string;
+  /** @nullable */
+  assignee?: string | null;
   notes?: string;
 }
 
@@ -471,6 +472,24 @@ export const SentinelAppUserUpdateRole = {
 export interface SentinelAppUserUpdate {
   role: SentinelAppUserUpdateRole;
   tenantIds: string[];
+}
+
+export type SentinelAssigneeRole = typeof SentinelAssigneeRole[keyof typeof SentinelAssigneeRole];
+
+
+export const SentinelAssigneeRole = {
+  Admin: 'Admin',
+  Analyst: 'Analyst',
+} as const;
+
+export interface SentinelAssignee {
+  userId: string;
+  /** @nullable */
+  displayName?: string | null;
+  /** @nullable */
+  email?: string | null;
+  label: string;
+  role: SentinelAssigneeRole;
 }
 
 export type SentinelSlackIntegrationTargetType = typeof SentinelSlackIntegrationTargetType[keyof typeof SentinelSlackIntegrationTargetType];

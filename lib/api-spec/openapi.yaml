@@ -67,6 +67,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SentinelAppUser" }
+  /sentinel/assignees:
+    get:
+      operationId: listSentinelAssignees
+      tags: [sentinel]
+      summary: List assignable team members for alert triage
+      responses:
+        "200":
+          description: Assignable team members with resolved display names and emails
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SentinelAssignee" }
   /sentinel/overview:
     get:
       operationId: getSentinelOverview
@@ -676,7 +689,7 @@ components:
       type: object
       properties:
         status: { type: string }
-        assignee: { type: string }
+        assignee: { type: ["string", "null"] }
         notes: { type: string }
     SentinelEvent:
       type: object
@@ -884,6 +897,15 @@ components:
       properties:
         role: { type: string, enum: [Admin, Analyst, Viewer] }
         tenantIds: { type: array, items: { type: string } }
+    SentinelAssignee:
+      type: object
+      required: [userId, label, role]
+      properties:
+        userId: { type: string }
+        displayName: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
+        label: { type: string }
+        role: { type: string, enum: [Admin, Analyst] }
     SentinelSlackIntegration:
       type: object
       required: [tenantId, configured, hasBotToken, targetType, target, autoNotify, minSeverity]

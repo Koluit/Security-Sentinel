@@ -59,6 +59,7 @@ import {
   GetSentinelSessionResponse,
   GetSentinelSlackIntegrationQueryParams,
   GetSentinelSlackIntegrationResponse,
+  ListSentinelAssigneesResponse,
   ListSentinelUsersResponse,
   UpdateSentinelUserBody,
   UpdateSentinelUserQueryParams,
@@ -673,6 +674,41 @@ router.patch("/sentinel/users", async (req, res): Promise<void> => {
     role: stringValue(updated.role),
     tenantIds: updated.tenantIds,
   }));
+});
+
+router.get("/sentinel/assignees", async (_req, res): Promise<void> => {
+  if (!requireRole(res, ["Admin", "Analyst"])) return;
+  const members = await readRecords("member");
+  const assignableMembers = members.filter((member) => {
+    const role = stringValue(member.role, "Viewer");
+    return role === "Admin" || role === "Analyst";
+  });
+  const uniqueUserIds = [...new Set(assignableMembers.map((member) => stringValue(member.userId)).filter(Boolean))];
+  const resolvedProfiles = new Map<string, { displayName: string | null; email: string | null }>();
+  if (uniqueUserIds.length > 0) {
+    await Promise.all(
+      uniqueUserIds.map(async (uid) => {
+        resolvedProfiles.set(uid, await resolveUserProfile(uid));
+      }),
+    );
+  }
+  const assignees = assignableMembers
+    .map((member) => {
+      const userId = stringValue(member.userId);
+      const profile = resolvedProfiles.get(userId);
+      const displayName = profile?.displayName ?? null;
+      const email = profile?.email ?? null;
+      return {
+        userId,
+        displayName,
+        email,
+        label: displayName ?? email ?? userId,
+        role: stringValue(member.role, "Analyst") as "Admin" | "Analyst",
+      };
+    })
+    .filter((member) => Boolean(member.userId))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) || a.userId.localeCompare(b.userId));
+  res.json(ListSentinelAssigneesResponse.parse(assignees));
 });
 
 router.get("/sentinel/tenants", async (_req, res): Promise<void> => {
@@ -1855,10 +1891,22 @@ router.patch("/sentinel/alerts/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Alert not found." });
     return;
   }
-  const updated = { ...alert, ...parsed.data };
+  const nextAssignee = parsed.data.assignee === undefined
+    ? undefined
+    : (parsed.data.assignee === null ? null : (parsed.data.assignee.trim() || null));
+  const updated = {
+    ...alert,
+    ...parsed.data,
+    ...(nextAssignee !== undefined ? { assignee: nextAssignee } : {}),
+  };
   await saveRecord("alert", id, stringValue(alert.tenantId), updated);
   const user = res.locals.sentinelUser as { id: string };
-  await addAudit(user.id, stringValue(alert.tenantId), `Updated alert status to ${stringValue(parsed.data.status) || "unchanged"}`, stringValue(alert.rule));
+  const prevAssignee = typeof alert.assignee === "string" && alert.assignee.trim() ? alert.assignee.trim() : null;
+  const statusLabel = stringValue(parsed.data.status) || "unchanged";
+  const assigneeNote = nextAssignee !== undefined && nextAssignee !== prevAssignee
+    ? (nextAssignee ? ` · assigned to ${nextAssignee}` : " · unassigned")
+    : "";
+  await addAudit(user.id, stringValue(alert.tenantId), `Updated alert status to ${statusLabel}${assigneeNote}`, stringValue(alert.rule));
   res.json(UpdateSentinelAlertResponse.parse(updated));
 });
 
