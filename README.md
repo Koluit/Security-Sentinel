@@ -36,8 +36,8 @@ Built by [Koluit](https://koluit.com). Licensed under [Apache 2.0](LICENSE).
   and time window (see [Detection rules](#detection-rules)).
 - **Alerts and recommendations.** Severity, owner, status and evidence for every
   alert, plus remediation recommendations.
-- **Slack notifications.** Send alerts above a chosen severity to a channel or user.
-- **AI security assistant.** Bring your own OpenAI, Anthropic or Gemini API key
+- **Slack notifications (coming soon).** Send alerts above a chosen severity to a channel or user.
+- **AI security assistant (coming soon).** Bring your own OpenAI, Anthropic or Gemini API key
   and ask questions about your tenant's security data in plain English.
 - **Customizable overview dashboard** and **role-based access** (Admin, Analyst, Viewer).
 - **Demo tenant** with sample data, so you can explore before connecting a real tenant.
