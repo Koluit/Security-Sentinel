@@ -12,6 +12,14 @@ Built by [Koluit](https://koluit.com). Licensed under [Apache 2.0](LICENSE).
 > Security Sentinel is an independent project and is not affiliated with,
 > endorsed by or sponsored by Workday, Inc.
 
+> [!IMPORTANT]
+> **This is an early-stage MVP**, built to give teams a starting point for
+> monitoring their tenant. It is provided as is, without warranty (see the
+> [LICENSE](LICENSE)). Before you connect it to a production tenant, do your own
+> vetting and security review: read the code, test it in a sandbox or
+> implementation tenant, give it read-only access only, and confirm it meets your
+> organization's security and compliance requirements.
+
 ![Overview dashboard](docs/screenshots/overview.png)
 
 | Alerts | Recommendations |
