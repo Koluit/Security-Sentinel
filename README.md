@@ -14,9 +14,11 @@ Built by [Koluit](https://koluit.com). Licensed under [Apache 2.0](LICENSE).
 
 ![Overview dashboard](docs/screenshots/overview.png)
 
-| Alerts | Detection rules |
+| Alerts | Recommendations |
 | --- | --- |
-| ![Alerts](docs/screenshots/alerts.png) | ![Detection rules](docs/screenshots/rules.png) |
+| ![Alerts](docs/screenshots/alerts.png) | ![Recommendations](docs/screenshots/recommendations.png) |
+
+![Detection rules](docs/screenshots/rules.png)
 
 ## Features
 
