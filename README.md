@@ -12,7 +12,11 @@ Built by [Koluit](https://koluit.com). Licensed under [Apache 2.0](LICENSE).
 > Security Sentinel is an independent project and is not affiliated with,
 > endorsed by or sponsored by Workday, Inc.
 
-<!-- TODO: add screenshots of the overview dashboard, an alert, and the rules page -->
+![Overview dashboard](docs/screenshots/overview.png)
+
+| Alerts | Detection rules |
+| --- | --- |
+| ![Alerts](docs/screenshots/alerts.png) | ![Detection rules](docs/screenshots/rules.png) |
 
 ## Features
 
