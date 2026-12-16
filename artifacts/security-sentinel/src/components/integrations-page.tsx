@@ -134,7 +134,7 @@ export default function IntegrationsPage({
         <div className="empty-state">
           <div className="empty-icon"><MessageSquare size={20} /></div>
           <strong>Select a tenant first</strong>
-          <span>Choose a Workday tenant to configure Slack alert delivery and AI / LLM provider integrations.</span>
+          <span>Choose a tenant to configure Slack alert delivery and AI / LLM provider integrations.</span>
         </div>
       </div>
     );
@@ -312,7 +312,7 @@ export default function IntegrationsPage({
             <div>
               <strong>Slack alert delivery for {tenantName || tenantId}</strong>
               <span>
-                Route newly detected Workday security alerts automatically during sync, or dispatch individual alerts on demand from the Alerts drawer to a channel or direct message.
+                Route newly detected security alerts automatically during sync, or dispatch individual alerts on demand from the Alerts drawer to a channel or direct message.
               </span>
             </div>
             <span className="connection-lock">

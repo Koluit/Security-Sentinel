@@ -327,9 +327,9 @@ export default function SecurityAssistantDrawer({
               <div className="assistant-gate-icon">
                 <ShieldAlert size={20} />
               </div>
-              <h3 className="display">Select a Workday tenant first</h3>
+              <h3 className="display">Select a tenant first</h3>
               <p>
-                Connect or select an active Workday tenant so the security assistant can ground its answers in your alerts, audit events, and recommendations.
+                Connect or select an active tenant so the security assistant can ground its answers in your alerts, audit events, and recommendations.
               </p>
               <Link
                 href="/connections"
@@ -353,7 +353,7 @@ export default function SecurityAssistantDrawer({
               <span className="eyebrow">LLM PROVIDER REQUIRED</span>
               <h3 className="display">Connect an LLM provider to start chatting</h3>
               <p>
-                Store an encrypted OpenAI, Anthropic, or Google Gemini API key for <strong>{tenantName || tenantId}</strong> and opt in to AI features to ask natural-language questions about Workday alerts, audit events, and posture recommendations.
+                Store an encrypted OpenAI, Anthropic, or Google Gemini API key for <strong>{tenantName || tenantId}</strong> and opt in to AI features to ask natural-language questions about tenant alerts, audit events, and posture recommendations.
               </p>
               <Link
                 href="/integrations?tab=llm"
@@ -405,7 +405,7 @@ export default function SecurityAssistantDrawer({
                     </div>
                     <h3 className="display">Grounded in {tenantName || "this tenant"}</h3>
                     <p>
-                      Ask questions about active Workday alerts, recent audit events, suspicious user activity, or posture recommendations.
+                      Ask questions about active alerts, recent audit events, suspicious user activity, or posture recommendations.
                     </p>
                   </div>
                   <div className="assistant-starters">

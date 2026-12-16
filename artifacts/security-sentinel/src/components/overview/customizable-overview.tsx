@@ -296,7 +296,7 @@ export default function CustomizableOverview({
             <span>
               {tenant?.demo
                 ? 'You are viewing clearly labeled sample activity in the demo tenant.'
-                : 'Live security signals collected from your configured Workday APIs and custom reports.'}
+                : 'Live security signals collected from your configured APIs and custom reports.'}
             </span>
           </div>
           <span className="note-code mono">SENTINEL / 01</span>

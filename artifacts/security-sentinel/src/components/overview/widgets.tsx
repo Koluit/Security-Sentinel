@@ -350,7 +350,7 @@ export function SourceOutputsWidget({
         <EmptyState
           icon={<Database size={20} />}
           title="No data source output yet"
-          text="Configure Workday data sources and run a sync to inspect per-source metrics and captured rows here."
+          text="Configure data sources and run a sync to inspect per-source metrics and captured rows here."
         />
       ) : (
         <div className={cx('source-output-grid', `density-${density}`)}>
@@ -536,7 +536,7 @@ export function ActivityBySourceWidget({
         <EmptyState
           icon={<Activity size={20} />}
           title="No source volume to chart"
-          text="Sync your configured Workday reports to compare event volumes across sources."
+          text="Sync your configured reports to compare event volumes across sources."
         />
       ) : (
         <div className="overview-chart-wrap">
@@ -1063,7 +1063,7 @@ export function RecentActivityWidget({
           <EmptyState
             icon={<Activity size={20} />}
             title="Nothing in the feed yet"
-            text="Click Sync now above to pull live events from your configured Workday data sources."
+            text="Click Sync now above to pull live events from your configured data sources."
           />
         )}
       </div>
@@ -1166,7 +1166,7 @@ export function RecommendationsWidget({
           <EmptyState
             icon={<Sparkles size={20} />}
             title="No recommendations yet"
-            text="Run a sync to analyze your Workday data sources and generate recommendations."
+            text="Run a sync to analyze your data sources and generate recommendations."
           />
         )}
       </div>

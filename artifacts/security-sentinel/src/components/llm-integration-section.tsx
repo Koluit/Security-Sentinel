@@ -65,7 +65,7 @@ const SECURITY_GUARANTEES = [
   },
   {
     title: "Tenant-scoped opt-in",
-    detail: "Credentials apply only to this Workday tenant and stay dormant unless AI features are enabled.",
+    detail: "Credentials apply only to this tenant and stay dormant unless AI features are enabled.",
   },
   {
     title: "Audited changes & tests",
@@ -562,7 +562,7 @@ export default function LlmIntegrationSection({
               <div className="settings-card-icon"><LockKeyhole size={17} /></div>
               <div className="eyebrow">SECURITY &amp; GOVERNANCE</div>
               <h3 className="display">How credentials are handled</h3>
-              <p>LLM keys are scoped to this Workday tenant and protected under the same encryption model as Slack and Workday tokens:</p>
+              <p>LLM keys are scoped to this tenant and protected under the same encryption model as Slack and tenant connection tokens:</p>
               {SECURITY_GUARANTEES.map((item) => (
                 <div className="checklist-row slack-scope-row" key={item.title}>
                   <Check size={14} />

@@ -41,7 +41,7 @@ export default function RulesPage({ tenantId }: { tenantId: string }) {
         <div className="empty-state">
           <div className="empty-icon"><SlidersHorizontal size={20} /></div>
           <strong>Select a tenant first</strong>
-          <span>Choose a Workday tenant to configure persistent detection rules.</span>
+          <span>Choose a tenant to configure persistent detection rules.</span>
         </div>
       </div>
     );

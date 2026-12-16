@@ -202,7 +202,7 @@ export const KPI_META: Record<OverviewKpiId, { label: string; description: strin
   eventsCollected: { label: 'Events collected', description: 'Total ingested activity events' },
   uniqueUsers: { label: 'Active accounts', description: 'Distinct users across data sources' },
   criticalHighAlerts: { label: 'Critical & High', description: 'Urgent open security signals' },
-  syncedRows: { label: 'Synced rows', description: 'Total rows retrieved from Workday' },
+  syncedRows: { label: 'Synced rows', description: 'Total rows retrieved from data sources' },
 };
 
 export const WIDGET_META: Record<OverviewWidgetId, { label: string; description: string; defaultSpan: 'auto' | 'full' }> = {
@@ -233,7 +233,7 @@ export const WIDGET_META: Record<OverviewWidgetId, { label: string; description:
   },
   recentActivity: {
     label: 'Recent activity feed',
-    description: 'Chronological stream of the latest ingested Workday events',
+    description: 'Chronological stream of the latest ingested events',
     defaultSpan: 'auto',
   },
   priorityAlerts: {

@@ -1,0 +1,1 @@
+- [Vendor-neutral branding](branding.md) — Keep Sentinel branding vendor-neutral; ask before removing connector-specific vendor references.
