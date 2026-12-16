@@ -197,6 +197,10 @@ Security Sentinel is free to use. If you'd like help with setup, rule tuning,
 custom detections, managed hosting or a Workday security review,
 [Koluit](https://koluit.com) can help.
 
+More how-to guides and support resources are coming in the next few weeks,
+covering setup, Workday security configuration and rule tuning. Watch this repo
+to get notified as they're added.
+
 ## License
 
 Copyright 2026 Koluit LLC. Licensed under the [Apache License, Version 2.0](LICENSE).
