@@ -72,10 +72,10 @@ export const GetSentinelOverviewQueryParams = zod.object({
 })
 
 export const GetSentinelOverviewResponse = zod.object({
-  "postureScore": zod.number().int(),
-  "postureTrend": zod.number().int(),
-  "openAlerts": zod.number().int(),
-  "alertsBySeverity": zod.record(zod.string(), zod.number().int()),
+  "postureScore": zod.int(),
+  "postureTrend": zod.int(),
+  "openAlerts": zod.int(),
+  "alertsBySeverity": zod.record(zod.string(), zod.int()),
   "recentEvents": zod.array(zod.object({
   "id": zod.string(),
   "tenantId": zod.string(),
@@ -101,11 +101,11 @@ export const GetSentinelOverviewResponse = zod.object({
 })),
   "dataSourceHealth": zod.string(),
   "lastSyncAt": zod.string().nullish(),
-  "totalEvents": zod.number().int().optional(),
+  "totalEvents": zod.int().optional(),
   "riskyUsers": zod.array(zod.object({
   "user": zod.string(),
-  "alertCount": zod.number().int(),
-  "eventCount": zod.number().int(),
+  "alertCount": zod.int(),
+  "eventCount": zod.int(),
   "highestSeverity": zod.string()
 })).optional(),
   "dataSourceOutputs": zod.array(zod.object({
@@ -119,11 +119,11 @@ export const GetSentinelOverviewResponse = zod.object({
   "lastRunStatus": zod.string(),
   "lastRunAt": zod.string().nullish(),
   "lastError": zod.string().nullish(),
-  "rowCount": zod.number().int(),
-  "eventCount": zod.number().int(),
-  "uniqueUsers": zod.number().int(),
-  "uniqueIps": zod.number().int(),
-  "severityCounts": zod.record(zod.string(), zod.number().int()),
+  "rowCount": zod.int(),
+  "eventCount": zod.int(),
+  "uniqueUsers": zod.int(),
+  "uniqueIps": zod.int(),
+  "severityCounts": zod.record(zod.string(), zod.int()),
   "latestEventAt": zod.string().nullish(),
   "sampleEvents": zod.array(zod.object({
   "id": zod.string(),
@@ -156,7 +156,7 @@ export const getSentinelOverviewPreferencesResponseRowLimitMax = 25;
 export const GetSentinelOverviewPreferencesResponse = zod.object({
   "layoutPreset": zod.enum(['executive', 'operations', 'focused']),
   "density": zod.enum(['compact', 'standard', 'detailed']),
-  "rowLimit": zod.number().int().min(getSentinelOverviewPreferencesResponseRowLimitMin).max(getSentinelOverviewPreferencesResponseRowLimitMax),
+  "rowLimit": zod.int().min(getSentinelOverviewPreferencesResponseRowLimitMin).max(getSentinelOverviewPreferencesResponseRowLimitMax),
   "visibleKpis": zod.array(zod.enum(['openAlerts', 'dataSources', 'eventsCollected', 'uniqueUsers', 'criticalHighAlerts', 'syncedRows'])),
   "widgets": zod.array(zod.object({
   "id": zod.enum(['sourceOutputs', 'sourceOutputTable', 'activityBySource', 'alertSeverity', 'riskyAccounts', 'recentActivity', 'priorityAlerts', 'recommendations', 'sourceHealth']),
@@ -184,7 +184,7 @@ export const updateSentinelOverviewPreferencesBodyRowLimitMax = 25;
 export const UpdateSentinelOverviewPreferencesBody = zod.object({
   "layoutPreset": zod.enum(['executive', 'operations', 'focused']),
   "density": zod.enum(['compact', 'standard', 'detailed']),
-  "rowLimit": zod.number().int().min(updateSentinelOverviewPreferencesBodyRowLimitMin).max(updateSentinelOverviewPreferencesBodyRowLimitMax),
+  "rowLimit": zod.int().min(updateSentinelOverviewPreferencesBodyRowLimitMin).max(updateSentinelOverviewPreferencesBodyRowLimitMax),
   "visibleKpis": zod.array(zod.enum(['openAlerts', 'dataSources', 'eventsCollected', 'uniqueUsers', 'criticalHighAlerts', 'syncedRows'])),
   "widgets": zod.array(zod.object({
   "id": zod.enum(['sourceOutputs', 'sourceOutputTable', 'activityBySource', 'alertSeverity', 'riskyAccounts', 'recentActivity', 'priorityAlerts', 'recommendations', 'sourceHealth']),
@@ -203,7 +203,7 @@ export const updateSentinelOverviewPreferencesResponseRowLimitMax = 25;
 export const UpdateSentinelOverviewPreferencesResponse = zod.object({
   "layoutPreset": zod.enum(['executive', 'operations', 'focused']),
   "density": zod.enum(['compact', 'standard', 'detailed']),
-  "rowLimit": zod.number().int().min(updateSentinelOverviewPreferencesResponseRowLimitMin).max(updateSentinelOverviewPreferencesResponseRowLimitMax),
+  "rowLimit": zod.int().min(updateSentinelOverviewPreferencesResponseRowLimitMin).max(updateSentinelOverviewPreferencesResponseRowLimitMax),
   "visibleKpis": zod.array(zod.enum(['openAlerts', 'dataSources', 'eventsCollected', 'uniqueUsers', 'criticalHighAlerts', 'syncedRows'])),
   "widgets": zod.array(zod.object({
   "id": zod.enum(['sourceOutputs', 'sourceOutputTable', 'activityBySource', 'alertSeverity', 'riskyAccounts', 'recentActivity', 'priorityAlerts', 'recommendations', 'sourceHealth']),
@@ -308,18 +308,18 @@ export const SyncSentinelTenantParams = zod.object({
 export const SyncSentinelTenantResponse = zod.object({
   "tenantId": zod.string(),
   "syncedAt": zod.string(),
-  "sourcesRun": zod.number().int(),
-  "sourcesSucceeded": zod.number().int(),
-  "sourcesFailed": zod.number().int(),
-  "ingestedEvents": zod.number().int(),
-  "alertsGenerated": zod.number().int(),
+  "sourcesRun": zod.int(),
+  "sourcesSucceeded": zod.int(),
+  "sourcesFailed": zod.int(),
+  "ingestedEvents": zod.int(),
+  "alertsGenerated": zod.int(),
   "results": zod.array(zod.object({
   "reportId": zod.string(),
   "reportName": zod.string(),
   "status": zod.string(),
-  "fetchedRows": zod.number().int(),
-  "ingestedEvents": zod.number().int(),
-  "alertsGenerated": zod.number().int(),
+  "fetchedRows": zod.int(),
+  "ingestedEvents": zod.int(),
+  "alertsGenerated": zod.int(),
   "error": zod.string().nullish()
 }))
 })
@@ -343,7 +343,7 @@ export const ListSentinelReportsResponseItem = zod.object({
   "lastRunStatus": zod.string(),
   "lastRunAt": zod.string().nullish(),
   "lastError": zod.string().nullish(),
-  "rowCount": zod.number().int(),
+  "rowCount": zod.int(),
   "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
 export const ListSentinelReportsResponse = zod.array(ListSentinelReportsResponseItem)
@@ -380,7 +380,7 @@ export const CreateSentinelReportResponse = zod.object({
   "lastRunStatus": zod.string(),
   "lastRunAt": zod.string().nullish(),
   "lastError": zod.string().nullish(),
-  "rowCount": zod.number().int(),
+  "rowCount": zod.int(),
   "parameters": zod.record(zod.string(), zod.unknown()).optional()
 })
 
@@ -404,9 +404,9 @@ export const SyncSentinelReportResponse = zod.object({
   "reportId": zod.string(),
   "reportName": zod.string(),
   "status": zod.string(),
-  "fetchedRows": zod.number().int(),
-  "ingestedEvents": zod.number().int(),
-  "alertsGenerated": zod.number().int(),
+  "fetchedRows": zod.int(),
+  "ingestedEvents": zod.int(),
+  "alertsGenerated": zod.int(),
   "error": zod.string().nullish()
 })
 
@@ -433,8 +433,8 @@ export const ListSentinelRulesResponseItem = zod.object({
   "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
   "source": zod.string(),
   "enabled": zod.boolean(),
-  "threshold": zod.number().int(),
-  "windowHours": zod.number().int()
+  "threshold": zod.int(),
+  "windowHours": zod.int()
 })
 export const ListSentinelRulesResponse = zod.array(ListSentinelRulesResponseItem)
 
@@ -450,8 +450,8 @@ export const UpdateSentinelRuleParams = zod.object({
 export const UpdateSentinelRuleBody = zod.object({
   "enabled": zod.boolean().optional(),
   "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']).optional(),
-  "threshold": zod.number().int().min(1).optional(),
-  "windowHours": zod.number().int().min(1).optional()
+  "threshold": zod.int().min(1).optional(),
+  "windowHours": zod.int().min(1).optional()
 })
 
 export const UpdateSentinelRuleResponse = zod.object({
@@ -463,8 +463,8 @@ export const UpdateSentinelRuleResponse = zod.object({
   "severity": zod.enum(['Critical', 'High', 'Medium', 'Low', 'Info']),
   "source": zod.string(),
   "enabled": zod.boolean(),
-  "threshold": zod.number().int(),
-  "windowHours": zod.number().int()
+  "threshold": zod.int(),
+  "windowHours": zod.int()
 })
 
 
@@ -480,7 +480,7 @@ export const ListSentinelAlertsResponseItem = zod.object({
   "user": zod.string(),
   "firstSeen": zod.string(),
   "lastSeen": zod.string(),
-  "count": zod.number().int(),
+  "count": zod.int(),
   "status": zod.string(),
   "assignee": zod.string().nullish(),
   "notes": zod.string().optional(),
@@ -507,7 +507,7 @@ export const UpdateSentinelAlertResponse = zod.object({
   "user": zod.string(),
   "firstSeen": zod.string(),
   "lastSeen": zod.string(),
-  "count": zod.number().int(),
+  "count": zod.int(),
   "status": zod.string(),
   "assignee": zod.string().nullish(),
   "notes": zod.string().optional(),
@@ -772,10 +772,10 @@ export const ChatWithSentinelAssistantResponse = zod.object({
   "provider": zod.enum(['openai', 'anthropic', 'gemini']),
   "model": zod.string(),
   "contextSummary": zod.object({
-  "alertsCount": zod.number().int(),
-  "openAlertsCount": zod.number().int(),
-  "eventsCount": zod.number().int(),
-  "recommendationsCount": zod.number().int()
+  "alertsCount": zod.int(),
+  "openAlertsCount": zod.int(),
+  "eventsCount": zod.int(),
+  "recommendationsCount": zod.int()
 }),
   "generatedAt": zod.string()
 })
