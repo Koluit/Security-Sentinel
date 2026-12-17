@@ -1,6 +1,6 @@
-# [Project name]
+# Security Sentinel
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Open-source security monitoring hub for Workday tenants: syncs sign-ons, activity logging, security group and integration data, runs detection rules, and raises alerts. Public docs live in README.md; this file is notes for the Replit Agent.
 
 ## Run & Operate
 
@@ -22,23 +22,34 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- API routes: `artifacts/api-server/src/routes/sentinel.ts`
+- Detection rules: `artifacts/api-server/src/lib/sync-engine.ts`
+- Prebuilt Workday endpoints: `artifacts/api-server/src/lib/prebuilt-endpoints.ts`
+- API contract (source of truth): `lib/api-spec/openapi.yaml`
+- DB schema: `lib/db/src/schema/sentinel.ts`
+- Web app: `artifacts/security-sentinel/src`
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- All records live in one `sentinel_records` table keyed by `kind`, with JSONB data.
+- Tenant, Slack and LLM credentials are encrypted with AES-256-GCM using `SENTINEL_ENCRYPTION_KEY`.
+- Outbound request hosts are resolved and private or reserved IPs are blocked (SSRF guard).
+- Workday access is read-only by design; built-in sources only call Get operations.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+See the Features section of README.md.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- This repo is public under Apache 2.0. Never commit real tenant data, credentials or employee screenshots.
+- Avoid using "Workday" in product names (trademark).
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The web app build fails unless `PORT` and `BASE_PATH` are set.
+- Off-hours detection uses UTC.
+- `scripts/invite-admin.mjs` only runs in the Replit dev workspace.
 
 ## Pointers
 
